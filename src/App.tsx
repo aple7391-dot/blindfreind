@@ -157,6 +157,15 @@ function DocScreen({doc,onClose,onAgree}:{doc:Doc;onClose:()=>void;onAgree?:()=>
 }
 function formatBirth(raw:string){const d=raw.replace(/\D/g,'').slice(0,8);return [d.slice(0,4),d.slice(4,6),d.slice(6,8)].filter(Boolean).join('. ');}
 function parseBirth(text:string){const d=text.replace(/\D/g,'');return d.length===8?{year:d.slice(0,4),month:String(+d.slice(4,6)),day:String(+d.slice(6,8))}:null;}
+function birthState(text:string){const d=text.replace(/\D/g,'');if(d.length<8)return 'short';const y=+d.slice(0,4),m=+d.slice(4,6),day=+d.slice(6,8),dt=new Date(Date.UTC(y,m-1,day));return y>=1900&&y<=new Date().getFullYear()&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===day?'ok':'bad';}
+function BirthField({value,onChange,onDone}:{value:string;onChange:(v:string)=>void;onDone?:()=>void}){
+  const st=birthState(value);
+  return <><input className={st==='bad'?'input invalid':'input'} type="text" inputMode="numeric" pattern="[0-9. ]*" autoComplete="bday" enterKeyHint="done" aria-label="생년월일" aria-invalid={st==='bad'} placeholder="1999. 02. 20" value={value}
+    onFocus={e=>{const el=e.currentTarget;window.setTimeout(()=>el.scrollIntoView({block:'center',behavior:'smooth'}),300);}}
+    onChange={e=>{const raw=e.target.value;let digits=raw.replace(/\D/g,'');const prev=value.replace(/\D/g,'');if(raw.length<value.length&&digits===prev)digits=digits.slice(0,-1);const next=formatBirth(digits);onChange(next);if(digits.length===8&&birthState(next)==='ok'){e.currentTarget.blur();onDone?.();}}}
+    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/>
+    {st==='bad'&&<span className="field-error">날짜를 확인해 주세요</span>}</>;
+}
 function hourOptions(){return <><option value="">몰라요</option>{Array.from({length:48},(_,i)=>{const h=String(Math.floor(i/2)).padStart(2,'0'),m=i%2?'30':'00';return <option value={`${h}:${m}`} key={i}>{h}시 {m}분</option>;})}</>;}
 function handleFrom(text:string){const t=text.trim();const m=t.match(/(?:x\.com|twitter\.com|instagram\.com)\/([A-Za-z0-9._]{1,30})/);return (m?m[1]:t).replace(/^@/,'').replace(/[^A-Za-z0-9._]/g,'').slice(0,30);}
 const pillarHanja=(p:string)=>[...p].map(c=>stemHanja[c]||branchHanja[c]||c).join('');
@@ -253,15 +262,15 @@ function App(){
     <div className="buddies" aria-hidden="true">{([['화',70,6,24],['토',52,110,0],['수',80,170,40],['목',46,280,6],['금',40,330,62]] as [Element,number,number,number][]).map(([e,s,x,y],i)=><span key={e} style={{left:x,top:y}}><Orb color={colors[e]} size={s} bounce={i*.25}/></span>)}</div>
     <div className="feature-grid">{[['#사주','생일로 보는\n일간 캐릭터'],['#MBTI','성향까지\n같이 맞춰요'],['#별자리','생일로\n자동 계산'],['#노 아이디','가입·아이디 없이\n공유만 하면 끝']].map(([t,d])=><div key={t} className="feature"><span className="tag b">{t}</span><p>{d}</p></div>)}</div>
   </Screen>;
-  if(stage==='birth')view=<Screen top={<StepTop step={1} onBack={()=>go('landing')}/>} bottom={<>{err}<button className="btn primary" onClick={submitBirth}>다음</button></>}>
+  if(stage==='birth')view=<Screen top={<StepTop step={1} onBack={()=>go('landing')}/>} bottom={<>{err}<button className="btn primary" disabled={birthState(birthText)!=='ok'||!gender} onClick={submitBirth}>{birthState(birthText)!=='ok'?'생년월일을 입력해 주세요':!gender?'성별을 골라 주세요':'다음'}</button></>}>
     <Title t="사주를 볼게요" sub={nosave}/>
-    <div className="row"><Field label="생년월일" flex={1.4}><input className="input" inputMode="numeric" autoComplete="bday" placeholder="1999. 02. 20" value={birthText} onChange={e=>setBirthText(formatBirth(e.target.value))}/></Field><Field label="태어난 시간" flex={1}><Select label="태어난 시간" value={hour} onChange={setHour}>{hourOptions()}</Select></Field></div>
+    <div className="row"><Field label="생년월일" flex={1.4}><BirthField value={birthText} onChange={setBirthText}/></Field><Field label="태어난 시간" flex={1}><Select label="태어난 시간" value={hour} onChange={setHour}>{hourOptions()}</Select></Field></div>
     <div className="row"><Field label="양력·음력" flex={1.4}><Toggle label="양력 음력" a={['solar','양력']} b={['lunar','음력']} value={calendar} onChange={v=>setCalendar(v as 'solar'|'lunar')}/></Field><Field label="성별" flex={1}><Toggle label="성별" a={['여성','여자']} b={['남성','남자']} value={gender} onChange={setGender}/></Field></div>
   </Screen>;
   if(stage==='profile')view=<Screen top={<StepTop step={2} onBack={()=>go('birth')}/>} bottom={<><button className="btn primary" onClick={()=>{track('별자리 MBTI 입력 완료',{'MBTI 입력':!!mbti});go('interests');}}>다음</button><button className="btn text" onClick={()=>{setMbti('');go('interests');}}>MBTI는 건너뛰기</button></>}>
     <Title t="별자리와 MBTI" sub={nosave}/>
     <Field label="별자리"><Select label="별자리" value={zodiac} onChange={setZodiac}>{zodiacNames.map(z=><option key={z} value={z}>{z}</option>)}</Select></Field>
-    <Field label="MBTI"><Select label="MBTI" value={mbti} onChange={setMbti}><option value="">선택 안 함</option>{mbtis.map(x=><option key={x} value={x}>{x}</option>)}</Select></Field>
+    <div className={mbti?'field':'field need'}><span className="field-label">MBTI{!mbti&&<em> · 아직 안 골랐어요</em>}</span><Select label="MBTI" value={mbti} onChange={setMbti}><option value="">MBTI를 골라 주세요</option>{mbtis.map(x=><option key={x} value={x}>{x}</option>)}</Select>{!mbti&&<span className="field-help">MBTI까지 넣으면 더 잘 맞는 친구를 찾아요</span>}</div>
   </Screen>;
   if(stage==='interests'){
     const all=[...TAGS,...AUTO_TAGS,...customTags];
@@ -269,8 +278,8 @@ function App(){
     view=<Screen top={<StepTop step={3} onBack={()=>go('profile')}/>} bottom={<><button className="btn primary" onClick={createCard}>내 카드 만들기</button><button className="btn text" onClick={()=>{setInterests([]);setDetail('');createCard();}}>건너뛰기</button></>}>
       <Title t={<>어떤 사람이랑<br/>연결되고 싶어요?</>} sub="관심사가 겹치는 사람을 먼저 찾아요 · 최대 5개"/>
       <div className="chips">{all.map(t=><button key={t} className={interests.includes(t)?'chip on':'chip'} aria-pressed={interests.includes(t)} onClick={()=>toggleTag(t)}>{t}{AUTO_TAGS.includes(t)&&<em>NEW</em>}</button>)}
-        {adding?<input className="chip-input" autoFocus maxLength={10} value={newTag} placeholder="직접 입력" onChange={e=>setNewTag(e.target.value)} onBlur={()=>setAdding(false)} onKeyDown={e=>{if(e.key==='Enter'&&newTag.trim()){const t=newTag.trim();setCustomTags(o=>o.includes(t)?o:[...o,t]);toggleTag(t);setNewTag('');setAdding(false);}}}/>:<button className="chip add" onClick={()=>setAdding(true)}>+ 직접 추가</button>}</div>
-      <Field label="더 자세히?"><input className="input" maxLength={60} placeholder="예) 같이 페스티벌 갈 사람, 새벽 작업 메이트" value={detail} onChange={e=>setDetail(e.target.value)}/></Field>
+        {adding?<input className="chip-input" enterKeyHint="done" autoFocus maxLength={10} value={newTag} placeholder="직접 입력" onChange={e=>setNewTag(e.target.value)} onBlur={()=>setAdding(false)} onKeyDown={e=>{if(e.key==='Enter'&&newTag.trim()){const t=newTag.trim();setCustomTags(o=>o.includes(t)?o:[...o,t]);toggleTag(t);setNewTag('');setAdding(false);}}}/>:<button className="chip add" onClick={()=>setAdding(true)}>+ 직접 추가</button>}</div>
+      <Field label="더 자세히?"><input className="input" enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} maxLength={60} placeholder="예) 같이 페스티벌 갈 사람, 새벽 작업 메이트" value={detail} onChange={e=>setDetail(e.target.value)}/></Field>
       <p className="hint">여러 사람이 적은 단어는 NEW 태그로 추가돼요</p>
     </Screen>;
   }
@@ -302,11 +311,11 @@ function App(){
   if(stage==='connect')view=<Screen top={<header className="topbar"><button className="icon-btn" aria-label="뒤로" onClick={()=>go('after-share')}>‹</button></header>} bottom={<>{err}<button className="btn primary" disabled={busy} onClick={()=>void submitConnect()}>{busy?'신청하는 중…':'연결 신청하기'}</button><button className="btn text" onClick={()=>go('after-share')}>괜찮아요</button></>}>
     <Title t="어디서 연락받을까요?" sub="X는 X끼리, 인스타는 인스타끼리 연결돼요"/>
     <div className="toggle tabs" role="tablist">{(['x','instagram'] as Platform[]).map(p=><button key={p} role="tab" aria-selected={platform===p} className={platform===p?'on':''} onClick={()=>setPlatform(p)}>{p==='x'?'X':'인스타그램'}</button>)}</div>
-    <div className="stack8"><div className="row tight"><input className="input" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="btn paste" onClick={()=>void paste()}>붙여넣기</button></div>
+    <div className="stack8"><div className="row tight"><input className="input" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="btn paste" onClick={()=>void paste()}>붙여넣기</button></div>
       <a className="link-blue" href={platform==='x'?'https://x.com/settings/your_twitter_data/account':'https://www.instagram.com/accounts/edit/'} target="_blank" rel="noopener" onClick={()=>track('아이디 확인하러 나감')}>아이디가 기억 안 나요? {platform==='x'?'X':'인스타'}에서 확인하기 ›</a>
       <p className="hint">{platform==='x'?'X':'인스타'}를 다녀와도 입력한 내용은 그대로 남아 있어요</p></div>
     <Field label="찾는 사이"><div className="chips">{purposes.map(p=><button key={p} className={purpose===p?'chip on':'chip'} onClick={()=>setPurpose(p)}>{p}</button>)}</div></Field>
-    <input className="input" type="email" aria-label="연결 메일 받을 주소" placeholder="연결 메일 받을 주소" value={email} onChange={e=>setEmail(e.target.value)}/>
+    <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} aria-label="연결 메일 받을 주소" placeholder="연결 메일 받을 주소" value={email} onChange={e=>setEmail(e.target.value)}/>
     <label className="check plain"><input type="checkbox" checked={connectConsent} onChange={e=>setConnectConsent(e.target.checked)}/><span className="box" aria-hidden="true"/>개인정보 수집·이용 동의 (필수)<button className="link mute" onClick={e=>{e.preventDefault();track('개인정보 내용 보기');setDoc('privacy');}}>보기</button></label>
   </Screen>;
   if(stage==='underage')view=<Screen bottom={<button className="btn secondary" onClick={startOver}>처음으로</button>}><div className="center-col left"><Orb color={colors.금} size={72}/><Title t={<>만 19세가 되면<br/>다시 만나요</>} sub="입력한 정보는 저장하지 않고 바로 지웠어요"/></div></Screen>;
@@ -324,9 +333,9 @@ function App(){
         </section>
       </Screen>;}
   }
-  if(stage==='visit-birth')view=<Screen top={<header className="topbar"><button className="icon-btn" aria-label="뒤로" onClick={()=>go('visit')}>‹</button></header>} bottom={<>{err}<button className="btn primary" onClick={submitVisit}>합 확인하기</button></>}>
+  if(stage==='visit-birth')view=<Screen top={<header className="topbar"><button className="icon-btn" aria-label="뒤로" onClick={()=>go('visit')}>‹</button></header>} bottom={<>{err}<button className="btn primary" disabled={birthState(visitBirthText)!=='ok'} onClick={submitVisit}>{birthState(visitBirthText)!=='ok'?'생년월일을 입력해 주세요':'합 확인하기'}</button></>}>
     <Title t="내 생일을 알려주세요" sub={nosave}/>
-    <div className="row"><Field label="생년월일" flex={1.4}><input className="input" inputMode="numeric" autoComplete="bday" placeholder="1999. 02. 20" value={visitBirthText} onChange={e=>setVisitBirthText(formatBirth(e.target.value))}/></Field><Field label="양력·음력" flex={1}><Toggle label="양력 음력" a={['solar','양력']} b={['lunar','음력']} value={visitCalendar} onChange={v=>setVisitCalendar(v as 'solar'|'lunar')}/></Field></div>
+    <div className="row"><Field label="생년월일" flex={1.4}><BirthField value={visitBirthText} onChange={setVisitBirthText}/></Field><Field label="양력·음력" flex={1}><Toggle label="양력 음력" a={['solar','양력']} b={['lunar','음력']} value={visitCalendar} onChange={v=>setVisitCalendar(v as 'solar'|'lunar')}/></Field></div>
     <Field label="MBTI · 선택"><Select label="MBTI" value={visitMbti} onChange={setVisitMbti}><option value="">선택 안 함</option>{mbtis.map(x=><option key={x} value={x}>{x}</option>)}</Select></Field>
   </Screen>;
   if(stage==='visit-result'&&shared&&visitChart&&matchSummary){const s=shared.chart;
