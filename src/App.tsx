@@ -118,6 +118,6 @@ function Buddies() {
       {[b.eyeL, b.eyeR].map((x) => <span key={x} className="buddy-eye" style={{ width:b.eye, height:b.eye, top:b.eyeTop, left:x }}><span style={{ width:b.pupil, height:b.pupil }}/></span>)}
     </span>)}</div>;
 }
-function PlatformPicker({platform,setPlatform}:{platform:Platform;setPlatform:(p:Platform)=>void}) { return <div className="platform-tabs"><button className={platform==='x'?'active':''} onClick={()=>setPlatform('x')}>𝕏 X</button><button className={platform==='instagram'?'active':''} onClick={()=>setPlatform('instagram')}>◎ Instagram</button></div>; }
+function PlatformPicker({platform,setPlatform}:{platform:Platform;setPlatform:(p:Platform)=>void}) { return <div className="platform-tabs"><button className={platform==='x'?'active':''} onClick={()=>setPlatform('x')}>X</button><button className={platform==='instagram'?'active':''} onClick={()=>setPlatform('instagram')}>인스타그램</button></div>; }
 function TopicPicker({picked,toggle}:{picked:string[];toggle:(v:string)=>void}) { return <><p className="field-title">관심 주제 <small>선택 {picked.length}/5</small></p><div className="chips">{topics.map((t)=><button key={t} className={`chip ${picked.includes(t)?'chosen':''}`} onClick={()=>toggle(t)}>{t}</button>)}</div></>; }
 export default App;
