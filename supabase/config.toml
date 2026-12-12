@@ -1,0 +1,15 @@
+[functions.daily-rematch]
+verify_jwt = false
+
+[functions.get-match]
+verify_jwt = false
+[functions.verify-email]
+verify_jwt = false
+[functions.delete-entry]
+verify_jwt = false
+[functions.register-entry]
+verify_jwt = false
+[functions.draw-match]
+verify_jwt = false
+[functions.report-entry]
+verify_jwt = false
