@@ -10,3 +10,13 @@ declare module 'lunar-javascript' {
     getYear(): string; getMonth(): string; getDay(): string; getTime(): string;
   } };
 }
+declare module 'mixpanel-browser' {
+  interface MixpanelClient {
+    init(token: string, options?: Record<string, unknown>): void;
+    opt_out_tracking(): void;
+    register(properties: Record<string, unknown>): void;
+    track(name: string, properties?: Record<string, string | number | boolean>): void;
+  }
+  const mixpanel: MixpanelClient;
+  export default mixpanel;
+}

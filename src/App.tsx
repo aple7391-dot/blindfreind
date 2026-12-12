@@ -1,123 +1,165 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Lunar, Solar } from 'lunar-javascript';
 import { makeShareCard } from './lib/shareCard';
+import { backendConfigured, supabase } from './lib/supabase';
 import { calculateSaju } from './saju';
-import type { BirthInput, SajuChart } from './saju/types';
+import type { BirthInput, Element, SajuChart } from './saju/types';
+import { translateTree, tr, type Language } from './lib/i18n';
+import openers from './content/openers.json';
 
 type Platform = 'x' | 'instagram';
-const mbtis = ['ISTJ','ISFJ','INFJ','INTJ','ISTP','ISFP','INFP','INTP','ESTP','ESFP','ENFP','ENTP','ESTJ','ESFJ','ENFJ','ENTJ'];
-const topics = ['음악','영화·드라마','게임','애니·웹툰','여행','책','맛집','일상'];
-const nameByStem: Record<string,string> = { 갑:'큰 나무', 을:'풀잎', 병:'한여름 태양', 정:'밤길 촛불', 무:'넓은 산', 기:'기름진 들판', 경:'단단한 쇠', 신:'반짝이는 보석', 임:'넓은 바다', 계:'봄비' };
-const oneLineByStem: Record<string,string> = { 갑:'곧고 씩씩한 편이에요', 을:'부드럽게 스며드는 편이에요', 병:'한여름 태양처럼 환한 편이에요', 정:'은은하게 따뜻한 편이에요', 무:'듬직하고 든든한 편이에요', 기:'다정하게 챙기는 편이에요', 경:'단단하고 의리 있는 편이에요', 신:'섬세하게 빛나는 편이에요', 임:'넓게 품어주는 편이에요', 계:'차분하고 촉촉한 편이에요' };
-function validHandle(v: string) { return /^[A-Za-z0-9._]{1,30}$/.test(v.trim().replace(/^@/, '')); }
-function App() {
-  const sharedId = location.pathname.match(/^\/c\/([^/]+)/)?.[1];
-  const shared = sharedId ? JSON.parse(localStorage.getItem(`blindfriend:${sharedId}`) || 'null') as { platform: Platform; handle: string; mbti: string; topics: string[]; chart?: SajuChart } | null : null;
-  const [ageSheet, setAgeSheet] = useState(false);
-  const [started, setStarted] = useState(false);
-  const [step, setStep] = useState(0);
-  const [platform, setPlatform] = useState<Platform>('x');
-  const [handles, setHandles] = useState({ x: '', instagram: '' });
-  const [birth, setBirth] = useState({ year:'', month:'', day:'', calendar:'solar' as 'solar'|'lunar', leapMonth:false, hour:'' });
-  const [mbti, setMbti] = useState('');
-  const [pickedTopics, setPickedTopics] = useState<string[]>([]);
-  const [chart, setChart] = useState<SajuChart|null>(null);
-  const [shareId, setShareId] = useState('');
-  const [visitResult, setVisitResult] = useState(false);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const isVisit = Boolean(sharedId);
-  const title = isVisit ? '나랑은 합 몇 점일까?' : '나랑 잘맞는 친구를 찾아보세요';
-  const updateHandle = (key: Platform, value: string) => setHandles((old) => ({ ...old, [key]: value }));
-  const toggleTopic = (topic: string) => setPickedTopics((old) => old.includes(topic) ? old.filter((x) => x !== topic) : old.length < 5 ? [...old, topic] : old);
+type Stage = 'landing' | 'birth' | 'profile' | 'card' | 'after-share' | 'connect' | 'underage' | 'visit' | 'visit-result';
+const mbtis=['ISTJ','ISFJ','INFJ','INTJ','ISTP','ISFP','INFP','INTP','ESTP','ESFP','ENFP','ENTP','ESTJ','ESFJ','ENFJ','ENTJ'];
+const purposes=['친구','연애상담 메이트','덕질 메이트','랜덤 인맥'];
+const topics=['음악','영화·드라마','게임','애니·웹툰','여행','책','맛집','일상'];
+const stems=['갑','을','병','정','무','기','경','신','임','계'];
+const branches=['자','축','인','묘','진','사','오','미','신','유','술','해'];
+const stemHanja:Record<string,string>={갑:'甲',을:'乙',병:'丙',정:'丁',무:'戊',기:'己',경:'庚',신:'辛',임:'壬',계:'癸'};
+const branchHanja:Record<string,string>={자:'子',축:'丑',인:'寅',묘:'卯',진:'辰',사:'巳',오:'午',미:'未',신:'申',유:'酉',술:'戌',해:'亥'};
+const stemNames:Record<string,string>={갑:'갑목',을:'을목',병:'병화',정:'정화',무:'무토',기:'기토',경:'경금',신:'신금',임:'임수',계:'계수'};
+const stemElements:Record<string,Element>={갑:'목',을:'목',병:'화',정:'화',무:'토',기:'토',경:'금',신:'금',임:'수',계:'수'};
+const branchElements:Record<string,Element>={인:'목',묘:'목',사:'화',오:'화',진:'토',술:'토',축:'토',미:'토',신:'금',유:'금',해:'수',자:'수'};
+const colors:Record<Element,string>={목:'#34C77B',화:'#FF6B4A',토:'#FFC93C',금:'#C3C8D2',수:'#4C7DFF'};
+const directions:Record<Element,string>={목:'동쪽',화:'남쪽',토:'가운데',금:'서쪽',수:'북쪽'};
+const elementOrder:Element[]=['목','화','토','금','수'];
+const zodiacNames=['염소자리','물병자리','물고기자리','양자리','황소자리','쌍둥이자리','게자리','사자자리','처녀자리','천칭자리','전갈자리','사수자리'];
+const zodiacEnds=[19,18,20,19,20,21,22,22,22,23,22,21];
+const characterNames:Record<string,string>={갑:'큰 나무',을:'풀잎',병:'한여름 태양',정:'밤길 촛불',무:'넓은 산',기:'기름진 들판',경:'단단한 쇠',신:'반짝이는 보석',임:'넓은 바다',계:'봄비'};
+const combine:Record<string,string>={갑:'기',기:'갑',을:'경',경:'을',병:'신',신:'병',정:'임',임:'정',무:'계',계:'무'};
+const stemClash:Record<string,string>={갑:'경',경:'갑',을:'신',신:'을',병:'임',임:'병',정:'계',계:'정'};
+const triads=[['신','자','진'],['해','묘','미'],['인','오','술'],['사','유','축']];
+const sixPairs:Record<string,string>={자:'축',축:'자',인:'해',해:'인',묘:'술',술:'묘',진:'유',유:'진',사:'신',신:'사',오:'미',미:'오'};
+const branchClash:Record<string,string>={자:'오',오:'자',축:'미',미:'축',인:'신',신:'인',묘:'유',유:'묘',진:'술',술:'진',사:'해',해:'사'};
+const generating:Record<Element,Element>={목:'수',화:'목',토:'화',금:'토',수:'금'};
+const generatedBy:Record<Element,Element>={목:'화',화:'토',토:'금',금:'수',수:'목'};
+const controlling:Record<Element,Element>={목:'토',화:'금',토:'수',금:'목',수:'화'};
+const controlBy:Record<Element,Element>={목:'금',화:'수',토:'목',금:'화',수:'토'};
+const stemElement=(s:string)=>stemElements[s]||'토';
+const stemBranches=(pillar:string)=>[...pillar];
+const genderWord=(gender:string)=>gender==='여성'?'남자':gender==='남성'?'여자':'';
 
-  async function createCard() {
-    setError('');
-    if (!validHandle(handles[platform])) return setError(`${platform === 'x' ? 'X' : '인스타그램'} 아이디를 확인해 주세요.`);
-    const haveBirth = birth.year && birth.month && birth.day;
-    if (haveBirth) {
-      const input: BirthInput = { year:+birth.year, month:+birth.month, day:+birth.day, calendar:birth.calendar, leapMonth:birth.leapMonth, hour:birth.hour === '' ? null : +birth.hour };
-      try { setChart(calculateSaju(input)); } catch (e) { return setError(e instanceof Error ? e.message : '생일을 확인해 주세요.'); }
-      const date = new Date(+birth.year, +birth.month - 1, +birth.day);
-      const years = new Date().getFullYear() - date.getFullYear() - (new Date() < new Date(date.getFullYear() + 19, date.getMonth(), date.getDate()) ? 1 : 0);
-      if (years < 19) return setError('만 19세 이상만 이용할 수 있어요.');
-    }
-    const id = crypto.randomUUID().slice(0, 12);
-    const data = { platform, handle:handles[platform].trim().replace(/^@/,''), mbti, topics:pickedTopics, chart: haveBirth ? calculateSaju({year:+birth.year,month:+birth.month,day:+birth.day,calendar:birth.calendar,leapMonth:birth.leapMonth,hour:birth.hour === '' ? null : +birth.hour}) : undefined };
-    localStorage.setItem(`blindfriend:${id}`, JSON.stringify(data));
-    history.pushState({}, '', `/c/${id}`); setShareId(id); setStep(3);
+function solarBirth(b:BirthInput){return b.calendar==='lunar'?Lunar.fromYmdHms(b.year,b.leapMonth? -b.month:b.month,b.day,b.hour??12,0,0).getSolar():Solar.fromYmdHms(b.year,b.month,b.day,b.hour??12,0,0).getLunar().getSolar();}
+function zodiacFromSolar(m:number,d:number){return zodiacNames[(m-1+(d>zodiacEnds[m-1]?1:0))%12];}
+function zodiacFor(b:BirthInput){const s=solarBirth(b);return zodiacFromSolar(s.getMonth(),s.getDay());}
+function adult(b:BirthInput){const s=solarBirth(b),now=new Date();let years=now.getFullYear()-s.getYear();if(now.getMonth()+1<s.getMonth()||(now.getMonth()+1===s.getMonth()&&now.getDate()<s.getDay()))years--;return years>=19;}
+function titlePillar(p:string,language:Language='ko'){const [s,b]=stemBranches(p);return language==='ko'?`${stemNames[s]||s}${b||''}`:`${tr(stemNames[s]||s,language)} ${branchHanja[b]||b||''}`;}
+function useElement(chart:SajuChart):Element{
+  const day=stemElement(chart.dayMaster),monthBranch=[...chart.pillars.month][1]||'';const season=branchElements[monthBranch]||day;
+  const supporting=[day,generating[day]];const strong=supporting.includes(season)||chart.elements[day]>=3;
+  if(!strong)return generating[day];
+  const candidates=[generatedBy[day],controlling[day],controlBy[day]];
+  return candidates.sort((a,b)=>chart.elements[a]-chart.elements[b])[0]||generating[day];
+}
+function fourReadings(chart:SajuChart,gender:string,language:Language='ko'){
+  const dayStem=chart.dayMaster,dayBranch=[...chart.pillars.day][1]||'묘',other=combine[dayStem]||'기';
+  const partnerGender=genderWord(gender);const genderText=partnerGender?`${partnerGender} ${stemNames[other]}`:`${stemNames[other]} 친구`;
+  const line1={text:`${genderText}와 서로 채워주는 흐름일지도요.`,evidence:`${stemNames[dayStem]}·${stemNames[other]} 천간합 (${stemHanja[dayStem]}${stemHanja[other]}合)`,element:stemElement(other)};
+  const yong=useElement(chart),yongStems=stems.filter(s=>stemElement(s)===yong);
+  const line2={text:`${yong} 기운을 가진 ${yongStems.map(s=>stemNames[s]).join('·')} 친구가 힘이 될 수 있어요.`,evidence:`용신 ${yong} · 오행 참고`,element:yong};
+  const triad=triads.find(group=>group.includes(dayBranch));const pair=sixPairs[dayBranch];
+  let line3;if(triad){const others=triad.filter(x=>x!==dayBranch);line3={text:`일지가 ${others.join('·')}인 사람과 말이 잘 통할 수 있어요.`,evidence:`${[...triad].sort((a,b)=>branches.indexOf(a)-branches.indexOf(b)).join('')} 삼합 (${branchHanja[dayBranch]} 기준)`,element:branchElements[others[0]]||'목'};}else{line3={text:`일지가 ${pair||'해'}인 사람과 편안한 리듬을 나눌 수 있어요.`,evidence:`${dayBranch}${pair||'해'} 육합`,element:branchElements[pair||'해']||'수'};}
+  let line4;if(stemClash[dayStem]){const clash=stemClash[dayStem];line4={text:`${stemNames[clash]}와는 생각이 부딪힐 때가 있을 수 있어요.`,evidence:`${stemNames[dayStem]}·${stemNames[clash]} 천간충 (${stemHanja[dayStem]}${stemHanja[clash]}沖)`,element:stemElement(clash),negative:true};}else{const clash=branchClash[dayBranch]||'유';line4={text:`일지가 ${clash}인 사람과는 속도를 맞추는 데 시간이 걸릴 수 있어요.`,evidence:`${dayBranch}${clash} 지지충 (${branchHanja[dayBranch]}${branchHanja[clash]}沖)`,element:branchElements[clash]||'금',negative:true};}
+  if(language!=='ko'){
+    const stemLabel=(stem:string)=>tr(stemNames[stem]||stem,language), elementLabel=(element:Element)=>tr(element,language);
+    const result=[...([line1,line2,line3,line4])];
+    result[0]={...line1,text:language==='en'?`${partnerGender?`${partnerGender} `:''}${stemLabel(other)} energy may complement yours.`:`${partnerGender?`${partnerGender}の`:''}${stemLabel(other)}の人とは、お互いを補い合えそうです。`,evidence:language==='en'?`Stem harmony · ${stemHanja[dayStem]}${stemHanja[other]}合`:`天干の相性 · ${stemHanja[dayStem]}${stemHanja[other]}合`};
+    result[1]={...line2,text:language==='en'?`Friends with ${elementLabel(yong)} energy may be a source of support.`:`${elementLabel(yong)}の気を持つ人が支えになりそうです。`,evidence:language==='en'?`Helpful element · ${elementLabel(yong)} balance`:`助けとなる五行 · ${elementLabel(yong)}`};
+    result[2]={...line3,text:language==='en'?`People whose day branch is ${triad?triad.filter(x=>x!==dayBranch).map(x=>branchHanja[x]).join(' or '):branchHanja[pair||'해']} may feel easy to talk to.`:`日支が${triad?triad.filter(x=>x!==dayBranch).map(x=>branchHanja[x]).join('・'):branchHanja[pair||'해']}の人とは、話しやすいかもしれません。`,evidence:language==='en'?`Branch harmony · ${triad?'three-branch harmony':'six harmony'}`:`地支の調和 · ${triad?'三合':'六合'}`};
+    result[3]={...line4,text:language==='en'?`It may take time to find a rhythm with people whose chart has a clashing sign.`:`相手の命式に冲がある場合、ペースを合わせるのに時間がかかるかもしれません。`,evidence:language==='en'?`Potential friction · ${line4.evidence.match(/\((.*?)\)/)?.[1]||'branch clash'}`:`気をつけたい相性 · ${line4.evidence.match(/\((.*?)\)/)?.[1]||'冲'}`};
+    return result;
   }
-  async function share() {
-    if (!shareId) return;
-    const url = `${location.origin}/c/${shareId}`;
-    const text = '나와 맞는 트친을 찾고 싶어!\n나랑 합 몇 점인지 확인해봐';
-    try {
-      const file = chart ? await makeShareCard(chart, nameByStem[chart.dayMaster] || '나만의 캐릭터') : null;
-      if (file && navigator.share && navigator.canShare?.({ files:[file] })) await navigator.share({ files:[file], text, url });
-      else location.href = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
-    } catch (e) { if (!(e instanceof Error && e.name === 'AbortError')) location.href = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`; }
+  return [line1,line2,line3,line4];
+}
+function getMatchSummary(profile:SharedProfile,visitor:SajuChart,profileMbti:string,visitorMbti:string,language:Language){
+  const a=profile.chart.dayMaster,b=visitor.dayMaster;
+  const sajuScore=combine[b]===a?92:stemClash[b]===a?64:stemElement(a)===stemElement(b)?84:78;
+  const needed=useElement(profile.chart);const elementScore=stemElement(b)===needed?92:stemElement(a)===stemElement(b)?84:74;
+  const common=profileMbti&&visitorMbti?[...profileMbti].filter((letter)=>visitorMbti.includes(letter)).length:null;
+  const mbtiScore=common===null?70:68+common*7;
+  const total=Math.round(sajuScore*.4+elementScore*.35+mbtiScore*.25);
+  const reasons=language==='en'?[
+    combine[b]===a?'Your day stems form a traditional harmony.':stemClash[b]===a?'Your day stems may challenge each other in an interesting way.':'Your day-stem energies offer a balanced contrast.',
+    stemElement(b)===needed?'Their day-master element supports your helpful element.':'Your five-element mix brings different strengths.',
+    common===null?'MBTI is optional, so this part is a neutral baseline.':common>=3?'You share several MBTI preferences.':'Your MBTI preferences can complement each other.',
+  ]:language==='ja'?[
+    combine[b]===a?'二人の日干は伝統的な干合の関係です。':stemClash[b]===a?'日干の違いが面白い刺激になりそうです。':'日干の気がバランスよく異なります。',
+    stemElement(b)===needed?'相手の日主があなたに必要な五行を支えます。':'異なる五行がそれぞれの強みを持ち寄ります。',
+    common===null?'MBTIは任意のため、ここでは基準点を表示しています。':common>=3?'MBTIの好みがいくつか共通しています。':'異なるMBTIの好みが補い合いそうです。',
+  ]:[
+    combine[b]===a?'두 사람의 일간이 전통적인 천간합을 이뤄요.':stemClash[b]===a?'일간 차이가 서로에게 새로운 자극이 될 수 있어요.':'서로 다른 일간 기운이 균형을 이뤄요.',
+    stemElement(b)===needed?'상대의 일간 오행이 내게 필요한 기운을 보태요.':'서로 다른 오행이 각자의 장점을 나눠요.',
+    common===null?'MBTI는 선택 항목이라 기본 점수로 계산했어요.':common>=3?'MBTI 선호가 여러 부분에서 비슷해요.':'서로 다른 MBTI 성향이 보완될 수 있어요.',
+  ];
+  return {total,items:[{label:language==='en'?'Saju':language==='ja'?'四柱':'사주',score:sajuScore,reason:reasons[0]},{label:language==='en'?'Elements':language==='ja'?'五行':'오행',score:elementScore,reason:reasons[1]},{label:'MBTI',score:mbtiScore,reason:reasons[2]}]};
+}
+function safeProfile(id:string){try{return JSON.parse(localStorage.getItem(`blindfriend:${id}`)||'null') as SharedProfile|null}catch{return null}}
+function profileFromLink(id:string){try{const value=new URLSearchParams(location.search).get('profile');if(!value)return null;const profile=JSON.parse(value) as SharedProfile;return profile?.chart?.pillars?.day?{...profile,shareId:id}:null}catch{return null}}
+type SharedProfile={zodiac:string;gender:string;mbti:string;interests?:string[];chart:SajuChart;birth?:BirthInput;shareId:string};
+function App(){
+  const [language,setLanguage]=useState<Language>(()=>{const saved=localStorage.getItem('blindfriend:language');if(saved==='en'||saved==='ja'||saved==='ko')return saved;return navigator.language.toLowerCase().startsWith('ja')?'ja':navigator.language.toLowerCase().startsWith('en')?'en':'ko';});
+  const pathShareId=location.pathname.match(/^\/c\/([^/]+)/)?.[1]||new URLSearchParams(location.search).get('c')||'';
+  const shared=pathShareId?(safeProfile(pathShareId)||profileFromLink(pathShareId)):null;
+  const [stage,setStage]=useState<Stage>(pathShareId?'visit':'landing');
+  const [birth,setBirth]=useState<BirthInput>({year:0,month:0,day:0,calendar:'solar',leapMonth:false,hour:null});
+  const [birthFields,setBirthFields]=useState({year:'',month:'',day:'',hour:''});const [interests,setInterests]=useState<string[]>([]);
+  const [gender,setGender]=useState('');const [mbti,setMbti]=useState('');const [zodiac,setZodiac]=useState('');
+  const [chart,setChart]=useState<SajuChart|null>(null);const [profileId,setProfileId]=useState('');
+  const [shareSheet,setShareSheet]=useState(false);const [privacyOpen,setPrivacyOpen]=useState(false);const [privacyAccepted,setPrivacyAccepted]=useState(false);const [connectConsent,setConnectConsent]=useState(false);
+  const [platform,setPlatform]=useState<Platform>('x');const [handle,setHandle]=useState('');const [email,setEmail]=useState('');const [purpose,setPurpose]=useState('친구');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const [visitBirth,setVisitBirth]=useState({year:'',month:'',day:'',calendar:'solar' as 'solar'|'lunar',hour:''});const [visitMbti,setVisitMbti]=useState('');const [visitChart,setVisitChart]=useState<SajuChart|null>(null);const [opener,setOpener]=useState('');const [copied,setCopied]=useState(false);
+  const readings=useMemo(()=>chart?fourReadings(chart,gender,language):[],[chart,gender,language]);
+  const matchSummary=useMemo(()=>shared&&visitChart?getMatchSummary(shared,visitChart,shared.mbti,visitMbti,language):null,[shared,visitChart,visitMbti,language]);
+  function updateBirth<K extends keyof typeof birthFields>(key:K,value:string){setBirthFields(old=>({...old,[key]:value}));}
+  function makeBirth():BirthInput|null{
+    const {year,month,day,hour}=birthFields;if(!year||!month||!day){setError('생년월일을 입력해 주세요.');return null;}
+    const b:BirthInput={year:+year,month:+month,day:+day,calendar:birth.calendar,leapMonth:birth.leapMonth,hour:hour===''?null:+hour};
+    try{const c=calculateSaju(b);setChart(c);const z=zodiacFor(b);setZodiac(z);setBirth(b);if(!adult(b)){setStage('underage');return null;}return b;}catch(e){setError(e instanceof Error?e.message:'생년월일을 확인해 주세요.');return null;}
   }
-  const submitVisitor = () => {
-    if (!validHandle(handles[platform])) return setError('아이디를 확인해 주세요.');
-    setError('궁합 규칙을 리서치로 확정한 뒤 점수를 계산할 수 있어요. 현재 리서치 문서가 준비 중입니다.');
-    setVisitResult(true);
-  };
-  return <main className="app-shell">
-    <header className="topbar"><a className="brand" href="/">블라인드 친구 만들기 <span>✦</span></a><span className="top-note">가볍게 이어지는 새로운 인연</span></header>
-    <div className={`layout${!isVisit ? ' single' : ''}`}>
-      {(isVisit || !started) && <section className="hero">
-        <p className="eyebrow">A LITTLE CONNECTION</p><h1>{isVisit ? <>{shared?.handle ? `@${shared.handle} 님이` : '친구가'}<br/><em>트친을 찾고 있어요</em></> : <>나랑 잘맞는<br/><em>친구를 찾아보세요</em></>}</h1>
-        <p className="hero-copy">{isVisit ? title : '관심사와 취향을 나누고, 대화를 시작해 보세요.'}</p>
-        <Buddies/>
-        {!isVisit && <button className="primary" onClick={() => setAgeSheet(true)}>친구 찾기 시작 <span>↗</span></button>}
-        {!isVisit && <p className="tiny">생일과 MBTI는 선택이에요 · 생년월일은 공개되지 않아요</p>}
-      </section>}
-      {(isVisit || started) && <section className="flow-card">
-        {isVisit ? <>
-          <p className="step-label">내 정보 입력</p><h2>{visitResult ? '확인했어요' : '나도 친구를 찾아볼까요?'}</h2>
-          <PlatformPicker platform={platform} setPlatform={setPlatform}/><label className="field-label">{platform === 'x' ? 'X 아이디' : '인스타그램 아이디'}<input placeholder="아이디" value={handles[platform]} onChange={(e) => updateHandle(platform,e.target.value)}/></label>
-          <label className="field-label">MBTI <select value={mbti} onChange={(e) => setMbti(e.target.value)}><option value="">선택 안 함</option>{mbtis.map((m)=><option key={m}>{m}</option>)}</select></label>
-          <TopicPicker picked={pickedTopics} toggle={toggleTopic}/>
-          {error && <p className="notice">{error}</p>}
-          {!visitResult ? <button className="primary full" onClick={submitVisitor}>합 확인하기 <span>↗</span></button> : <a className="secondary full" href={shared?.platform === 'instagram' ? `https://instagram.com/${shared.handle}` : `https://x.com/${shared?.handle}`} target="_blank" rel="noreferrer">친구에게 말 걸기 ↗</a>}
-          <button className="text-button" onClick={() => { history.pushState({},'','/'); location.reload(); }}>나도 카드 만들기</button>
-        </> : step === 0 ? <>
-          <button className="back-button" onClick={() => setStarted(false)} aria-label="처음으로">‹</button><p className="step-label">STEP 1 · SNS</p><h2>어디서 만날까요?</h2><p className="section-copy">아이디를 입력해 주세요. 하나 이상 필요해요.</p>
-          <PlatformPicker platform={platform} setPlatform={setPlatform}/><label className="field-label">{platform === 'x' ? 'X 아이디' : '인스타그램 아이디'}<input placeholder={platform === 'x' ? '@your_id' : 'your_id'} value={handles[platform]} onChange={(e) => updateHandle(platform,e.target.value)}/></label>
-          <button className="link-button" onClick={() => setPlatform(platform === 'x' ? 'instagram' : 'x')}>+ 다른 플랫폼도 추가하기</button>
-          {Object.entries(handles).filter(([,v])=>v).map(([k,v])=><p className="added" key={k}>{k === 'x' ? 'X' : 'Instagram'} · @{v}</p>)}
-          {error && <p className="error">{error}</p>}<button className="primary full" onClick={() => { if (Object.values(handles).some(validHandle)) {setError('');setStep(1);} else setError('아이디를 하나 이상 입력해 주세요.'); }}>다음 <span>→</span></button>
-        </> : step === 1 ? <>
-          <p className="step-label">STEP 2 · 취향</p><h2>나를 조금 알려주세요</h2><p className="section-copy">생일과 MBTI는 선택이에요. 건너뛰어도 괜찮아요.</p>
-          <div className="birth-row"><label className="field-label">생년<input inputMode="numeric" placeholder="1998" value={birth.year} onChange={(e)=>setBirth({...birth,year:e.target.value})}/></label><label className="field-label">월<input inputMode="numeric" placeholder="월" value={birth.month} onChange={(e)=>setBirth({...birth,month:e.target.value})}/></label><label className="field-label">일<input inputMode="numeric" placeholder="일" value={birth.day} onChange={(e)=>setBirth({...birth,day:e.target.value})}/></label></div>
-          <div className="switch-row"><button className={birth.calendar==='solar'?'selected':''} onClick={()=>setBirth({...birth,calendar:'solar'})}>양력</button><button className={birth.calendar==='lunar'?'selected':''} onClick={()=>setBirth({...birth,calendar:'lunar'})}>음력</button></div>
-          <label className="field-label">MBTI <select value={mbti} onChange={(e)=>setMbti(e.target.value)}><option value="">선택 안 함</option>{mbtis.map((m)=><option key={m}>{m}</option>)}</select></label><TopicPicker picked={pickedTopics} toggle={toggleTopic}/>
-          {error && <p className="error">{error}</p>}<div className="button-row"><button className="secondary" onClick={()=>{setBirth({...birth,year:'',month:'',day:''});setStep(2)}}>건너뛰기</button><button className="primary" onClick={()=>setStep(2)}>다음 <span>→</span></button></div>
-        </> : step === 2 ? <>
-          <p className="step-label">마지막 확인</p><h2>카드를 만들게요</h2><p className="section-copy">만 19세 이상이며 이용 안내를 확인했어요.</p><p className="privacy-note">아이디는 입력한 플랫폼의 친구 찾기에 사용돼요. 생일을 입력하면 만 19세 여부를 확인하며 생일 자체는 공유 페이지에 표시하지 않아요.</p>
-          {error && <p className="error">{error}</p>}<div className="button-row"><button className="secondary" onClick={()=>setStep(1)}>이전</button><button className="primary" disabled={busy} onClick={()=>{setBusy(true);void createCard().finally(()=>setBusy(false))}}>{busy?'만드는 중…':'카드 만들기'} <span>✦</span></button></div>
-        </> : <>
-          <p className="step-label">내 공유 카드</p><h2>친구를 초대해 보세요</h2><div className="preview-card"><span>BLINDFRIEND · {platform.toUpperCase()}</span><strong>@{handles[platform].replace(/^@/,'')}</strong><p>{chart ? oneLineByStem[chart.dayMaster] : '나랑 잘맞는 친구를 찾고 있어요'}</p><small>{chart ? '생일을 넣으면 더 정확해요' : '관심사와 취향으로 이어져요'}</small></div>
-          <button className="primary full" onClick={()=>void share()}>X에 공유하고 친구 찾기 <span>↗</span></button><button className="secondary full" onClick={()=>navigator.clipboard?.writeText(`${location.origin}/c/${shareId}`)}>링크 복사</button>
-        </>}
-      </section>}
-    </div>
+  function createCard(){setError('');if(!privacyAccepted)return setError('개인정보 안내를 확인해 주세요.');const b=makeBirth();if(!b)return;const c=calculateSaju(b);const id=crypto.randomUUID().slice(0,12);const p:SharedProfile={birth:b,chart:c,gender,mbti,zodiac:zodiac||zodiacFor(b),shareId:id,interests};localStorage.setItem(`blindfriend:${id}`,JSON.stringify(p));setProfileId(id);setStage('card');history.pushState({},'',`/c/${id}`);}
+  async function share(kind:'x'|'instagram'){
+    if(!chart||!profileId)return;setError('');const og=new URLSearchParams({name:characterNames[chart.dayMaster]||'촉촉한 봄비',day:stemNames[chart.dayMaster]||chart.dayMaster,zodiac:zodiac||'물고기자리',mbti:mbti||'INFP',profile:JSON.stringify({chart,gender,mbti,zodiac,interests,shareId:profileId})});const url=`${location.origin}/c/${profileId}?${og}`;const text=language==='en'?'I’m looking for a friend!':language==='ja'?'気の合う友だちを探しています！':'나와 맞는 친구를 찾고 싶어!';
+    try{const file=await makeShareCard(chart,characterNames[chart.dayMaster]||'나만의 캐릭터',kind==='instagram'?'story':'feed','',zodiac,mbti,language);
+      if(kind==='instagram'){
+        if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file],text,url});
+        else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();window.open('https://www.instagram.com/','_blank','noopener');}
+      }else if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file],text,url});
+      else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
+      setShareSheet(false);setStage('after-share');
+    }catch(e){if(!(e instanceof Error&&e.name==='AbortError'))setError('공유를 완료하지 못했어요.');}
+  }
+  function shareVisitResult(){const og=shared?new URLSearchParams({name:characterNames[shared.chart.dayMaster]||'촉촉한 봄비',day:stemNames[shared.chart.dayMaster]||shared.chart.dayMaster,zodiac:shared.zodiac||'물고기자리',mbti:shared.mbti||'INFP',profile:JSON.stringify({chart:shared.chart,gender:shared.gender,mbti:shared.mbti,zodiac:shared.zodiac,interests:shared.interests,shareId:pathShareId})}):new URLSearchParams();const url=`${location.origin}/c/${pathShareId}?${og}`;const text='링크를 공유한 친구와의 사주 풀이를 확인해 봤어요.';if(navigator.share)void navigator.share({title:'블라인드 친구 만들기',text,url}).catch(()=>{});else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');}
+  async function submitConnect(){
+    setError('');if(!handle.trim())return setError('SNS 아이디를 입력해 주세요.');if(!/^[A-Za-z0-9._]{1,30}$/.test(handle.trim().replace(/^@/,'')))return setError('SNS 아이디를 확인해 주세요.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return setError('이메일 주소를 확인해 주세요.');if(!connectConsent)return setError('랜덤 연결 정보 공유에 동의해 주세요.');if(!chart||!birth.year)return setError('생년월일 정보를 확인할 수 없어요.');
+    if(!backendConfigured||!supabase)return setError('랜덤 연결 서버가 아직 연결되지 않았어요. Vercel/Supabase 설정을 완료한 뒤 신청할 수 있어요.');
+    setBusy(true);try{const {data,error:invokeError}=await supabase.functions.invoke('random-connect',{body:{platform,handle:handle.trim().replace(/^@/,''),email,purpose,birth,mbti,gender,consent:connectConsent}});if(invokeError)throw invokeError;setError(data?.matched?'서로 연결을 신청한 친구가 있어 두 분께 이메일을 보냈어요.':'신청을 저장했어요. 조건이 맞는 친구도 신청하면 두 분께 이메일을 보낼게요.');setStage('after-share');}catch(e){setError(e instanceof Error?e.message:'신청을 저장하지 못했어요.');}finally{setBusy(false);}
+  }
+  function submitVisit(){setError('');if(!visitBirth.year||!visitBirth.month||!visitBirth.day)return setError('생년월일을 입력해 주세요.');try{const b:BirthInput={year:+visitBirth.year,month:+visitBirth.month,day:+visitBirth.day,calendar:visitBirth.calendar,hour:visitBirth.hour===''?null:+visitBirth.hour};if(!adult(b))return setError('만 19세 이상만 이용할 수 있어요.');setVisitChart(calculateSaju(b));setOpener(openers['친구'][Math.floor(Math.random()*openers['친구'].length)]);setStage('visit-result');}catch(e){setError(e instanceof Error?e.message:'생년월일을 확인해 주세요.');}}
+
+  const rendered=<main className="app-shell">
+    <header className="topbar"><a className="brand" href="/">블라인드 친구 만들기 <span>✦</span></a><span className="top-note">가볍게 이어지는 새로운 인연</span><select className="language-select" aria-label="Language" value={language} onChange={e=>{const next=e.target.value as Language;setLanguage(next);localStorage.setItem('blindfriend:language',next);document.documentElement.lang=next;}}><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option></select></header>
+    {stage==='landing'&&<div className="layout single"><section className="hero"><p className="eyebrow">A LITTLE CONNECTION</p><h1>나랑 잘맞는<br/><em>친구를 찾아보세요</em></h1><p className="hero-copy">생일과 취향을 살펴보고, 친구와 가볍게 이어져요.</p><Buddies/><button className="primary" onClick={()=>{setError('');setStage('birth')}}>시작하기 <span>↗</span></button><p className="tiny">생일은 사주 풀이에만 사용하고 공유 링크에는 공개하지 않아요</p></section></div>}
+    {stage==='birth'&&<div className="layout single"><section className="flow-card form-flow"><button className="back-button" onClick={()=>setStage('landing')}>‹</button><p className="step-label">STEP 1 · 생일</p><h2>사주를 볼게요</h2><p className="section-copy">생일을 입력해 주세요. 만 19세 이상인지 확인하는 데 사용해요.</p><DateFields birth={birth} fields={birthFields} update={updateBirth} setBirth={setBirth}/><label className="privacy-link" onClick={()=>setPrivacyOpen(true)}>개인정보 수집·이용 안내 보기</label><label className="privacy-check"><input type="checkbox" checked={privacyAccepted} onChange={e=>setPrivacyAccepted(e.target.checked)}/> 내용을 확인했어요</label>{error&&<p className="error">{error}</p>}<div className="button-row"><button className="primary full" onClick={()=>{setError('');if(!privacyAccepted){setError('개인정보 안내를 확인해 주세요.');return;}const b=makeBirth();if(b)setStage('profile')}}>다음 <span>→</span></button></div></section></div>}
+    {stage==='profile'&&<div className="layout single"><section className="flow-card form-flow"><button className="back-button" onClick={()=>setStage('birth')}>‹</button><p className="step-label">STEP 2 · 취향</p><h2>별자리와 MBTI</h2><p className="section-copy">성별과 MBTI는 선택이에요.</p><div className="birth-summary"><strong>{zodiac||'별자리'}</strong><span>{birthFields.year}.{birthFields.month}.{birthFields.day} · {birth.calendar==='lunar'?'음력':'양력'}</span></div><label className="field-label">성별 <select value={gender} onChange={e=>setGender(e.target.value)}><option value="">선택 안 함</option><option value="여성">여성</option><option value="남성">남성</option><option value="기타">기타</option></select></label><label className="field-label">MBTI <select value={mbti} onChange={e=>setMbti(e.target.value)}><option value="">선택 안 함</option>{mbtis.map(x=><option key={x} value={x}>{x}</option>)}</select></label><p className="field-title"><span>관심사</span><small>선택</small></p><div className="chips interest-chips">{topics.map(topic=><button type="button" key={topic} className={interests.includes(topic)?'chip chosen':'chip'} onClick={()=>setInterests(old=>old.includes(topic)?old.filter(x=>x!==topic):[...old,topic])}>{topic}</button>)}</div>{error&&<p className="error">{error}</p>}<div className="button-row"><button className="secondary" onClick={()=>{setGender('');setMbti('');setError('');createCard()}}>건너뛰기</button><button className="primary" onClick={createCard}>내 카드 만들기 <span>✦</span></button></div></section></div>}
+    {stage==='card'&&chart&&<div className="layout card-mode"><section className="flow-card"><p className="step-label">내 카드</p><h2>나의 친구 찾기 카드</h2><article className="own-card"><div className="own-card-head"><div className="profile-orb" style={{background:colors[stemElement(chart.dayMaster)]}}><span className="orb-eyes"><i/><i/></span></div><div><strong>{titlePillar(chart.pillars.day,language)} · {gender||'성별 미입력'}</strong><p>{characterNames[chart.dayMaster]} 같은 결을 살펴봐요</p></div></div><div className="tag-row"><span className="tag positive">#{titlePillar(chart.pillars.day,language)}{gender?` · ${gender}`:''}</span><span className="tag neutral">#{zodiac}{mbti?` · ${mbti}`:''}</span></div></article><section className="card-section"><h3>잘 맞는 사람</h3><div className="reading-list">{readings.map((r,i)=><div className="reading-item" key={i}><p><i className="dot" style={{background:colors[r.element]}}/>{r.text}</p><small>근거 · {r.evidence}</small></div>)}</div><p className="reading-disclaimer">사주 전통 해석을 바탕으로 한 참고용 풀이예요. 사람 사이의 관계를 단정하지 않아요.</p></section><section className="card-section"><h3>요즘 나</h3><div className="reading-list"><div className="reading-item"><p><i className="dot" style={{background:colors.화}}/>올해 · 새로운 흐름을 천천히 살펴봐요.</p><small>근거 · 올해의 연운은 개인별 십성 계산을 준비 중이에요.</small></div><div className="reading-item"><p><i className="dot" style={{background:colors.금}}/>이번 달 · 가까운 사람의 도움을 떠올려 봐요.</p><small>근거 · 절기 월운 참고 문구</small></div><div className="reading-item"><p><i className="dot" style={{background:colors.목}}/>우울해지기 쉬울 때 · 사람 만난 뒤 혼자 쉬는 시간도 챙겨요.</p><small>근거 · 오행 분포 참고 문구</small></div></div></section><section className="card-section"><h3>행운 힌트</h3><div className="luck-grid"><div><small>색</small><b>{useElement(chart)==='금'?'흰색·은색':useElement(chart)==='수'?'검정·남색':useElement(chart)==='목'?'초록':useElement(chart)==='화'?'빨강':'노랑'}</b></div><div><small>숫자</small><b>{useElement(chart)==='금'?'4 · 9':useElement(chart)==='수'?'1 · 6':useElement(chart)==='목'?'3 · 8':useElement(chart)==='화'?'2 · 7':'5 · 0'}</b></div><div><small>방향</small><b>{directions[useElement(chart)]}</b></div></div><p className="reading-disclaimer">간이 오행 규칙에 따른 재미용 참고예요.</p></section><section className="card-section element-card"><h3>오행 분포</h3>{elementOrder.map(el=><div className="element-row" key={el}><span>{el}</span><div className="element-bar"><i style={{width:`${Math.max(4,chart.elements[el]/8*100)}%`,background:colors[el]}}/></div><strong>{chart.elements[el]}</strong></div>)}</section><div className="sticky-actions"><button className="primary full" onClick={()=>setShareSheet(true)}>공유하고 친구 찾기 <span>↗</span></button></div></section></div>}
+    {stage==='after-share'&&<div className="layout single"><section className="flow-card"><p className="step-label">공유 완료</p><h2>친구와 연결해 볼까요?</h2><p className="section-copy">랜덤 연결을 신청하면 같은 방식으로 친구를 찾는 사람이 생겼을 때 두 분에게 서로의 SNS 아이디를 이메일로 보내드려요.</p><div className="privacy-note">연결 신청은 선택이에요. 두 사람 모두 신청했을 때만 이메일과 SNS 아이디를 서로 전달합니다.</div>{error&&<p className="notice">{error}</p>}<button className="primary full" onClick={()=>{setError('');setStage('connect')}}>랜덤 연결 신청</button><button className="secondary full" onClick={()=>setStage('card')}>나중에 하기</button></section></div>}
+    {stage==='connect'&&<div className="layout single"><section className="flow-card form-flow"><button className="back-button" onClick={()=>setStage('after-share')}>‹</button><p className="step-label">랜덤 연결 신청</p><h2>친구에게 연락을 받을 곳</h2><p className="section-copy">같은 플랫폼과 찾는 사이를 고른 신청자끼리 연결해요.</p><PlatformPicker platform={platform} setPlatform={setPlatform}/><label className="field-label">{platform==='x'?'X 아이디':'인스타그램 아이디'}<input value={handle} placeholder="아이디" onChange={e=>setHandle(e.target.value)}/></label><label className="field-label">이메일<input type="email" value={email} placeholder="you@example.com" onChange={e=>setEmail(e.target.value)}/></label><label className="field-label">찾는 사이<select value={purpose} onChange={e=>setPurpose(e.target.value)}>{purposes.map(x=><option key={x} value={x}>{x}</option>)}</select></label><label className="privacy-check"><input type="checkbox" checked={connectConsent} onChange={e=>setConnectConsent(e.target.checked)}/> 서로 신청이 확인되면 내 이메일과 아이디를 상대에게 보내는 데 동의해요</label>{error&&<p className="notice">{error}</p>}<button className="primary full" disabled={busy} onClick={()=>void submitConnect()}>{busy?'신청 중…':'랜덤 연결 신청 완료'}</button></section></div>}
+    {stage==='underage'&&<div className="layout single"><section className="flow-card age-denied"><div className="age-icon">19</div><p className="step-label">이용 안내</p><h2>만 19세 이상만 이용할 수 있어요</h2><p className="section-copy">입력한 생일로는 이용 연령을 확인할 수 없어요. 생일을 다시 확인해 주세요.</p><button className="primary full" onClick={()=>{setBirthFields({year:'',month:'',day:'',hour:''});setStage('birth')}}>생일 다시 입력</button><button className="text-button" onClick={()=>setStage('landing')}>처음으로 돌아가기</button></section></div>}
+    {stage==='visit'&&<div className="layout visit-layout"><section className="hero"><p className="eyebrow">A LITTLE CONNECTION</p><h1>링크를 공유한 친구가<br/><em>친구를 찾고 있어요</em></h1><p className="hero-copy">나랑은 합 몇 점일까요?</p><Buddies/></section><section className="flow-card visit-card"><p className="step-label">공유한 친구</p><h2>친구의 사주 정보</h2>{shared&&<ProfileFacts profile={shared} lang={language}/>}<p className="section-copy">내 생일과 MBTI를 입력해 풀이를 확인해 보세요.</p>{shared&&<VisitPreview profile={shared} lang={language}/>}<label className="field-label">생년월일<input inputMode="numeric" placeholder="YYYY-MM-DD" value={`${visitBirth.year}${visitBirth.month?`-${visitBirth.month}`:''}${visitBirth.day?`-${visitBirth.day}`:''}`} onChange={e=>{const [year='',month='',day='']=e.target.value.split('-');setVisitBirth(o=>({...o,year,month,day}));}}/></label><label className="field-label">MBTI <select value={visitMbti} onChange={e=>setVisitMbti(e.target.value)}><option value="">선택 안 함</option>{mbtis.map(x=><option key={x} value={x}>{x}</option>)}</select></label><p className="privacy-note visit-privacy">생일만 넣으면 10초 · 입력한 정보는 저장되지 않아요</p>{error&&<p className="error">{error}</p>}<button className="primary full" onClick={submitVisit}>나랑 합 확인하기 <span>→</span></button><button className="text-button full" onClick={()=>{location.href='/'}}>나도 친구 찾기 시작</button></section></div>}
+    {stage==='visit-result'&&<div className="layout result-layout"><section className="hero"><p className="eyebrow">YOUR RESULT</p><h1>링크를 공유한 친구와<br/><em>나랑은 어떨까요?</em></h1><p className="hero-copy">사주·MBTI·별자리를 바탕으로 한 참고용 풀이</p></section><section className="flow-card result-card"><p className="step-label">친구와의 결과</p>{shared&&<ProfileFacts profile={shared} lang={language}/>}<div className="match-total"><strong>{matchSummary?.total??'—'}</strong><span>{language==='en'?'match score':language==='ja'?'相性スコア':'합 점수'}</span></div><h2>{language==='en'?'Why you may click':language==='ja'?'相性のポイント':'왜 잘 맞을까'}</h2>{matchSummary&&<div className="match-breakdown">{matchSummary.items.map((item)=><article className="match-item" key={item.label}><div className="match-label"><strong>{item.label}</strong><b>{item.score}</b></div><div className="match-bar"><i style={{width:`${item.score}%`}}/></div><p>{item.reason}</p></article>)}</div>}<section className="opener-card"><h2>{language==='en'?'Try saying hello':language==='ja'?'こんなふうに話しかけてみて':'이렇게 말 걸어보세요'}</h2><p>{language==='ko'?opener:tr(opener,language)}</p><button className="copy-button" onClick={()=>{void navigator.clipboard?.writeText(opener).then(()=>{setCopied(true);window.setTimeout(()=>setCopied(false),1800);});}}>{copied?(language==='en'?'Copied':language==='ja'?'コピーしました':'복사했어요'):(language==='en'?'Copy message':language==='ja'?'メッセージをコピー':'문장 복사')}</button></section><button className="primary full" onClick={shareVisitResult}>{language==='en'?'Share your result and say hello':language==='ja'?'結果をシェアして話しかける':'결과 공유하고 말 걸기'} <span>↗</span></button></section></div>}
     <footer><span>블라인드 친구 만들기</span><span>가볍게 이어지는 대화 메이트</span></footer>
-    {ageSheet && <div className="sheet-backdrop" onClick={()=>setAgeSheet(false)}><section className="age-sheet" onClick={(e)=>e.stopPropagation()}><div className="sheet-handle"/><p className="step-label">이용 확인</p><h2>만 19세 이상인가요?</h2><p className="section-copy">안전한 친구 연결을 위해 확인이 필요해요.</p><button className="primary full" onClick={()=>{setAgeSheet(false);setStep(0);setStarted(true)}}>네, 만 19세 이상이에요</button><button className="text-button" onClick={()=>setAgeSheet(false)}>돌아가기</button></section></div>}
+    {shareSheet&&<div className="sheet-backdrop" onClick={()=>setShareSheet(false)}><section className="share-sheet" onClick={e=>e.stopPropagation()}><div className="sheet-handle"/><div className="share-sheet-head"><h2>친구에게 공유하기</h2><button className="sheet-close" onClick={()=>setShareSheet(false)}>×</button></div><div className="share-options two-options"><button className="share-option" onClick={()=>void share('x')}><i className="share-icon">𝕏</i><span>X 피드</span></button><button className="share-option" onClick={()=>void share('instagram')}><i className="share-icon instagram">◎</i><span>인스타 스토리</span></button></div></section></div>}
+    {privacyOpen&&<div className="privacy-screen"><header><button className="back-button" onClick={()=>setPrivacyOpen(false)}>‹</button><h2>개인정보 수집·이용 동의</h2><span/></header><article><p className="privacy-intro">서비스 이용 전 내용을 확인해 주세요.</p><section><h3>수집 항목</h3><p>사주 풀이 단계에서는 생년월일·태어난 시간·성별·MBTI를 처리합니다. 랜덤 연결 신청 시 SNS 플랫폼·아이디·이메일·찾는 사이도 추가로 수집합니다.</p></section><section><h3>이용 목적</h3><p>생일 기준 만 19세 확인과 사주 풀이, 선택한 경우 같은 플랫폼·관계 목적의 랜덤 연결 및 상호 신청 확인 후 이메일 연락처 전달</p></section><section><h3>보관 및 처리 업체</h3><p>{backendConfigured?'랜덤 연결 신청은 Supabase에 전달되어 대기열 매칭에 사용되고, 상호 매칭 시 Resend로 서로의 아이디와 이메일을 보냅니다.':'현재 미리보기에서는 정보를 브라우저에만 보관합니다. Supabase·Resend 연결 후 실제 보관기간과 법률 검토 내용을 확정해야 합니다.'}</p></section><p className="privacy-draft">출시 전 운영 기간, 삭제 절차, 데이터 처리 및 법률 검토를 반영해 최종 동의문을 확정합니다.</p></article><button className="primary full" onClick={()=>{setPrivacyAccepted(true);setPrivacyOpen(false)}}>확인했어요</button></div>}
   </main>;
+  return translateTree(rendered,language);
 }
-const buddies = [
-  { size:62, color:'#FF6B4A', left:4, top:26, eye:12, pupil:7, eyeTop:20, eyeL:15, eyeR:35, delay:0 },
-  { size:48, color:'#FFC93C', left:86, top:2, eye:10, pupil:5, eyeTop:15, eyeL:12, eyeR:27, delay:.3 },
-  { size:70, color:'#4C7DFF', left:144, top:40, eye:14, pupil:8, eyeTop:22, eyeL:17, eyeR:39, delay:.6 },
-  { size:46, color:'#34C77B', left:236, top:10, eye:9, pupil:5, eyeTop:15, eyeL:11, eyeR:26, delay:.9 },
-  { size:40, color:'#C3C8D2', left:280, top:64, eye:8, pupil:4, eyeTop:13, eyeL:10, eyeR:22, delay:1.2 },
-];
-function Buddies() {
-  return <div className="buddies" aria-hidden="true">{buddies.map((b) =>
-    <span key={b.color} className="buddy" style={{ width:b.size, height:b.size, background:b.color, left:b.left, top:b.top, animationDelay:`${b.delay}s` }}>
-      {[b.eyeL, b.eyeR].map((x) => <span key={x} className="buddy-eye" style={{ width:b.eye, height:b.eye, top:b.eyeTop, left:x }}><span style={{ width:b.pupil, height:b.pupil }}/></span>)}
-    </span>)}</div>;
+function DateFields({birth,fields,update,setBirth,lang='ko'}:{birth:BirthInput;fields:{year:string;month:string;day:string;hour:string};update:(k:'year'|'month'|'day'|'hour',v:string)=>void;setBirth:(v:BirthInput)=>void;lang?:Language}){return translateTree(<><div className="segmented"><button className={birth.calendar==='solar'?'selected':''} onClick={()=>setBirth({...birth,calendar:'solar'})}>양력</button><button className={birth.calendar==='lunar'?'selected':''} onClick={()=>setBirth({...birth,calendar:'lunar'})}>음력</button></div><div className="birth-row"><label className="field-label">생년<input inputMode="numeric" placeholder="1998" value={fields.year} onChange={e=>update('year',e.target.value)}/></label><label className="field-label">월<input inputMode="numeric" placeholder="월" value={fields.month} onChange={e=>update('month',e.target.value)}/></label><label className="field-label">일<input inputMode="numeric" placeholder="일" value={fields.day} onChange={e=>update('day',e.target.value)}/></label></div>{birth.calendar==='lunar'&&<label className="privacy-check"><input type="checkbox" checked={Boolean(birth.leapMonth)} onChange={e=>setBirth({...birth,leapMonth:e.target.checked})}/> 윤달이에요</label>}<label className="field-label">태어난 시간 <select value={fields.hour} onChange={e=>update('hour',e.target.value)}><option value="">잘 모르겠어요</option>{Array.from({length:24},(_,h)=><option value={h} key={h}>{String(h).padStart(2,'0')}시</option>)}</select></label></>,lang);}
+function ProfileFacts({profile,lang='ko'}:{profile:SharedProfile;lang?:Language}){return translateTree(<div className="profile-facts profile-three"><span>{titlePillar(profile.chart.pillars.day,lang)}{profile.gender?` · ${tr(profile.gender,lang)}`:''}</span><span>{profile.zodiac||'별자리 미입력'}</span><span>{profile.mbti||'MBTI 미입력'}</span></div>,lang);}
+function VisitPreview({profile,lang='ko'}:{profile:SharedProfile;lang?:Language}){
+  const yong=useElement(profile.chart),day=profile.chart.dayMaster,matching=combine[day]||'무';
+  const line=lang==='en'?['Looking for friends who','A compatible day master','Interests']:lang==='ja'?['こんな友だちを探しています','相性のよい日主','好きなこと']:['이런 친구를 찾아요','잘 맞는 일간','관심사'];
+  const lookup=stems.filter(stem=>stemElement(stem)===yong).map(stem=>stemNames[stem]).join(' · ');
+  return <div className="visit-preview"><section className="element-card visit-elements"><h3>{lang==='en'?'Five elements':lang==='ja'?'五行バランス':'오행 분포'}</h3>{elementOrder.map(el=><div className="element-row" key={el}><span>{tr(el,lang)}</span><div className="element-bar"><i style={{width:`${Math.max(4,profile.chart.elements[el]/8*100)}%`,background:colors[el]}}/></div><strong>{profile.chart.elements[el]}</strong></div>)}</section><section className="seeking-card"><h3>{line[0]}</h3><p><i className="dot" style={{background:colors[yong]}}/><span><small>{lang==='en'?'Helpful element':lang==='ja'?'助けになる五行':'용신'}</small>{lookup}</span></p><p><i className="dot" style={{background:colors[stemElement(matching)]}}/><span><small>{line[1]}</small>{titlePillar(`${matching}${[...profile.chart.pillars.day][1]||'자'}`,lang)}</span></p><p><i className="dot" style={{background:'#C3C8D2'}}/><span><small>{line[2]}</small>{(profile.interests?.length?profile.interests.map(x=>tr(x,lang)).join(' · '):lang==='en'?'Still choosing interests':lang==='ja'?'興味を選択中':'관심사를 고르는 중')}</span></p></section></div>;
 }
-function PlatformPicker({platform,setPlatform}:{platform:Platform;setPlatform:(p:Platform)=>void}) { return <div className="platform-tabs"><button className={platform==='x'?'active':''} onClick={()=>setPlatform('x')}>X</button><button className={platform==='instagram'?'active':''} onClick={()=>setPlatform('instagram')}>인스타그램</button></div>; }
-function TopicPicker({picked,toggle}:{picked:string[];toggle:(v:string)=>void}) { return <><p className="field-title">관심 주제 <small>선택 {picked.length}/5</small></p><div className="chips">{topics.map((t)=><button key={t} className={`chip ${picked.includes(t)?'chosen':''}`} onClick={()=>toggle(t)}>{t}</button>)}</div></>; }
+function Buddies(){return <div className="buddies" aria-hidden="true">{[['#4C7DFF',0,10],['#C3C8D2',70,0],['#3366FF',130,18],['#C3C8D2',206,5],['#4C7DFF',260,28]].map(([color,left,top],i)=><span key={i} className="buddy" style={{background:String(color),left:Number(left),top:Number(top),animationDelay:`${i*.3}s`}}><span className="buddy-eye"/><span className="buddy-eye"/></span>)}</div>;}
+function PlatformPicker({platform,setPlatform,lang='ko'}:{platform:Platform;setPlatform:(p:Platform)=>void;lang?:Language}){return translateTree(<div className="platform-tabs"><button className={platform==='x'?'active':''} onClick={()=>setPlatform('x')}>X</button><button className={platform==='instagram'?'active':''} onClick={()=>setPlatform('instagram')}>인스타그램</button></div>,lang);}
 export default App;

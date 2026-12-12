@@ -1,0 +1,14 @@
+{
+  "rewrites": [
+    {
+      "source": "/c/:id",
+      "has": [{
+        "type": "header",
+        "key": "user-agent",
+        "value": "(?i).*(facebookexternalhit|twitterbot|slackbot|discordbot|whatsapp|linkedinbot|telegrambot|kakaotalk).*"
+      }],
+      "destination": "/api/share?id=:id"
+    },
+    { "source": "/c/:path*", "destination": "/index.html" }
+  ]
+}
