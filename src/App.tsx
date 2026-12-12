@@ -13,6 +13,7 @@ function App() {
   const sharedId = location.pathname.match(/^\/c\/([^/]+)/)?.[1];
   const shared = sharedId ? JSON.parse(localStorage.getItem(`blindfriend:${sharedId}`) || 'null') as { platform: Platform; handle: string; mbti: string; topics: string[]; chart?: SajuChart } | null : null;
   const [ageSheet, setAgeSheet] = useState(false);
+  const [started, setStarted] = useState(false);
   const [step, setStep] = useState(0);
   const [platform, setPlatform] = useState<Platform>('x');
   const [handles, setHandles] = useState({ x: '', instagram: '' });
@@ -62,15 +63,15 @@ function App() {
   };
   return <main className="app-shell">
     <header className="topbar"><a className="brand" href="/">블라인드 친구 만들기 <span>✦</span></a><span className="top-note">가볍게 이어지는 새로운 인연</span></header>
-    <div className="layout">
-      <section className="hero">
+    <div className={`layout${!isVisit ? ' single' : ''}`}>
+      {(isVisit || !started) && <section className="hero">
         <p className="eyebrow">A LITTLE CONNECTION</p><h1>{isVisit ? <>{shared?.handle ? `@${shared.handle} 님이` : '친구가'}<br/><em>트친을 찾고 있어요</em></> : <>나랑 잘맞는<br/><em>친구를 찾아보세요</em></>}</h1>
         <p className="hero-copy">{isVisit ? title : '관심사와 취향을 나누고, 대화를 시작해 보세요.'}</p>
-        <div className="hero-art" aria-hidden="true"><span>✦</span><i>친</i><b>구</b><span>✧</span></div>
+        <Buddies/>
         {!isVisit && <button className="primary" onClick={() => setAgeSheet(true)}>친구 찾기 시작 <span>↗</span></button>}
         {!isVisit && <p className="tiny">생일과 MBTI는 선택이에요 · 생년월일은 공개되지 않아요</p>}
-      </section>
-      <section className="flow-card">
+      </section>}
+      {(isVisit || started) && <section className="flow-card">
         {isVisit ? <>
           <p className="step-label">내 정보 입력</p><h2>{visitResult ? '확인했어요' : '나도 친구를 찾아볼까요?'}</h2>
           <PlatformPicker platform={platform} setPlatform={setPlatform}/><label className="field-label">{platform === 'x' ? 'X 아이디' : '인스타그램 아이디'}<input placeholder="아이디" value={handles[platform]} onChange={(e) => updateHandle(platform,e.target.value)}/></label>
@@ -80,7 +81,7 @@ function App() {
           {!visitResult ? <button className="primary full" onClick={submitVisitor}>합 확인하기 <span>↗</span></button> : <a className="secondary full" href={shared?.platform === 'instagram' ? `https://instagram.com/${shared.handle}` : `https://x.com/${shared?.handle}`} target="_blank" rel="noreferrer">친구에게 말 걸기 ↗</a>}
           <button className="text-button" onClick={() => { history.pushState({},'','/'); location.reload(); }}>나도 카드 만들기</button>
         </> : step === 0 ? <>
-          <p className="step-label">STEP 1 · SNS</p><h2>어디서 만날까요?</h2><p className="section-copy">아이디를 입력해 주세요. 하나 이상 필요해요.</p>
+          <button className="back-button" onClick={() => setStarted(false)} aria-label="처음으로">‹</button><p className="step-label">STEP 1 · SNS</p><h2>어디서 만날까요?</h2><p className="section-copy">아이디를 입력해 주세요. 하나 이상 필요해요.</p>
           <PlatformPicker platform={platform} setPlatform={setPlatform}/><label className="field-label">{platform === 'x' ? 'X 아이디' : '인스타그램 아이디'}<input placeholder={platform === 'x' ? '@your_id' : 'your_id'} value={handles[platform]} onChange={(e) => updateHandle(platform,e.target.value)}/></label>
           <button className="link-button" onClick={() => setPlatform(platform === 'x' ? 'instagram' : 'x')}>+ 다른 플랫폼도 추가하기</button>
           {Object.entries(handles).filter(([,v])=>v).map(([k,v])=><p className="added" key={k}>{k === 'x' ? 'X' : 'Instagram'} · @{v}</p>)}
@@ -98,11 +99,24 @@ function App() {
           <p className="step-label">내 공유 카드</p><h2>친구를 초대해 보세요</h2><div className="preview-card"><span>BLINDFRIEND · {platform.toUpperCase()}</span><strong>@{handles[platform].replace(/^@/,'')}</strong><p>{chart ? oneLineByStem[chart.dayMaster] : '나랑 잘맞는 친구를 찾고 있어요'}</p><small>{chart ? '생일을 넣으면 더 정확해요' : '관심사와 취향으로 이어져요'}</small></div>
           <button className="primary full" onClick={()=>void share()}>X에 공유하고 친구 찾기 <span>↗</span></button><button className="secondary full" onClick={()=>navigator.clipboard?.writeText(`${location.origin}/c/${shareId}`)}>링크 복사</button>
         </>}
-      </section>
+      </section>}
     </div>
     <footer><span>블라인드 친구 만들기</span><span>가볍게 이어지는 대화 메이트</span></footer>
-    {ageSheet && <div className="sheet-backdrop" onClick={()=>setAgeSheet(false)}><section className="age-sheet" onClick={(e)=>e.stopPropagation()}><div className="sheet-handle"/><p className="step-label">이용 확인</p><h2>만 19세 이상인가요?</h2><p className="section-copy">안전한 친구 연결을 위해 확인이 필요해요.</p><button className="primary full" onClick={()=>{setAgeSheet(false);setStep(0)}}>네, 만 19세 이상이에요</button><button className="text-button" onClick={()=>setAgeSheet(false)}>돌아가기</button></section></div>}
+    {ageSheet && <div className="sheet-backdrop" onClick={()=>setAgeSheet(false)}><section className="age-sheet" onClick={(e)=>e.stopPropagation()}><div className="sheet-handle"/><p className="step-label">이용 확인</p><h2>만 19세 이상인가요?</h2><p className="section-copy">안전한 친구 연결을 위해 확인이 필요해요.</p><button className="primary full" onClick={()=>{setAgeSheet(false);setStep(0);setStarted(true)}}>네, 만 19세 이상이에요</button><button className="text-button" onClick={()=>setAgeSheet(false)}>돌아가기</button></section></div>}
   </main>;
+}
+const buddies = [
+  { size:62, color:'#FF6B4A', left:4, top:26, eye:12, pupil:7, eyeTop:20, eyeL:15, eyeR:35, delay:0 },
+  { size:48, color:'#FFC93C', left:86, top:2, eye:10, pupil:5, eyeTop:15, eyeL:12, eyeR:27, delay:.3 },
+  { size:70, color:'#4C7DFF', left:144, top:40, eye:14, pupil:8, eyeTop:22, eyeL:17, eyeR:39, delay:.6 },
+  { size:46, color:'#34C77B', left:236, top:10, eye:9, pupil:5, eyeTop:15, eyeL:11, eyeR:26, delay:.9 },
+  { size:40, color:'#C3C8D2', left:280, top:64, eye:8, pupil:4, eyeTop:13, eyeL:10, eyeR:22, delay:1.2 },
+];
+function Buddies() {
+  return <div className="buddies" aria-hidden="true">{buddies.map((b) =>
+    <span key={b.color} className="buddy" style={{ width:b.size, height:b.size, background:b.color, left:b.left, top:b.top, animationDelay:`${b.delay}s` }}>
+      {[b.eyeL, b.eyeR].map((x) => <span key={x} className="buddy-eye" style={{ width:b.eye, height:b.eye, top:b.eyeTop, left:x }}><span style={{ width:b.pupil, height:b.pupil }}/></span>)}
+    </span>)}</div>;
 }
 function PlatformPicker({platform,setPlatform}:{platform:Platform;setPlatform:(p:Platform)=>void}) { return <div className="platform-tabs"><button className={platform==='x'?'active':''} onClick={()=>setPlatform('x')}>𝕏 X</button><button className={platform==='instagram'?'active':''} onClick={()=>setPlatform('instagram')}>◎ Instagram</button></div>; }
 function TopicPicker({picked,toggle}:{picked:string[];toggle:(v:string)=>void}) { return <><p className="field-title">관심 주제 <small>선택 {picked.length}/5</small></p><div className="chips">{topics.map((t)=><button key={t} className={`chip ${picked.includes(t)?'chosen':''}`} onClick={()=>toggle(t)}>{t}</button>)}</div></>; }
