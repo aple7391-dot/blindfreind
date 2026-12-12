@@ -1,5 +1,7 @@
 import { ImageResponse } from '@vercel/og';
 
+export const config = { runtime: 'edge' };
+
 const safe = (value: string | null, fallback: string) => (value || fallback).replace(/[<>]/g, '').slice(0, 40);
 export default function handler(request: Request) {
   const url = new URL(request.url);

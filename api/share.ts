@@ -1,4 +1,5 @@
 const esc = (value: string) => value.replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
+export const config = { runtime: 'edge' };
 export default function handler(request: Request) {
   const url = new URL(request.url);
   const id = (url.searchParams.get('id') || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
