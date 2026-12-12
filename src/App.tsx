@@ -157,7 +157,7 @@ function DocScreen({doc,onClose,onAgree}:{doc:Doc;onClose:()=>void;onAgree?:()=>
 }
 function formatBirth(raw:string){const d=raw.replace(/\D/g,'').slice(0,8);return [d.slice(0,4),d.slice(4,6),d.slice(6,8)].filter(Boolean).join('. ');}
 function parseBirth(text:string){const d=text.replace(/\D/g,'');return d.length===8?{year:d.slice(0,4),month:String(+d.slice(4,6)),day:String(+d.slice(6,8))}:null;}
-function hourOptions(){return <><option value="">몰라요</option>{Array.from({length:24},(_,h)=><option value={h} key={h}>{String(h).padStart(2,'0')}시</option>)}</>;}
+function hourOptions(){return <><option value="">몰라요</option>{Array.from({length:48},(_,i)=>{const h=String(Math.floor(i/2)).padStart(2,'0'),m=i%2?'30':'00';return <option value={`${h}:${m}`} key={i}>{h}시 {m}분</option>;})}</>;}
 function handleFrom(text:string){const t=text.trim();const m=t.match(/(?:x\.com|twitter\.com|instagram\.com)\/([A-Za-z0-9._]{1,30})/);return (m?m[1]:t).replace(/^@/,'').replace(/[^A-Za-z0-9._]/g,'').slice(0,30);}
 const pillarHanja=(p:string)=>[...p].map(c=>stemHanja[c]||branchHanja[c]||c).join('');
 
@@ -188,7 +188,7 @@ function App(){
   function go(next:Stage){setStage(next);}
   function submitBirth(){
     const p=parseBirth(birthText);if(!p)return setError('생년월일 8자리를 입력해 주세요. 예) 1999. 02. 20');
-    const b:BirthInput={year:+p.year,month:+p.month,day:+p.day,calendar,leapMonth:false,hour:hour===''?null:+hour};
+    const b:BirthInput={year:+p.year,month:+p.month,day:+p.day,calendar,leapMonth:false,hour:hour===''?null:+hour.split(':')[0],minute:hour===''?null:+hour.split(':')[1]};
     try{const c=calculateSaju(b);if(!adult(b)){stopAnalytics();setBirthText('');return go('underage');}setBirth(b);setChart(c);setZodiac(zodiacFor(b));track('사주 정보 입력 완료',{'시간 입력':hour!=='', '성별 입력':gender!==''});go('profile');}
     catch(e){setError(e instanceof Error?e.message:'생년월일을 확인해 주세요.');}
   }

@@ -45,3 +45,21 @@ describe('saju reference cases', () => {
     expect(() => calculateSaju({ year: 1986, month: 2, day: 30, calendar: 'solar' })).toThrow();
   });
 });
+
+describe('30분 단위 시간 보정', () => {
+  it('23:29는 해시, 23:30부터 자시예요 (KST 30분 보정)', () => {
+    const a = calculateSaju({ year: 1999, month: 2, day: 20, calendar: 'solar', hour: 23, minute: 0 });
+    const b = calculateSaju({ year: 1999, month: 2, day: 20, calendar: 'solar', hour: 23, minute: 30 });
+    expect([...a.pillars.hour!][1]).toBe('해');
+    expect([...b.pillars.hour!][1]).toBe('자');
+  });
+  it('01:00은 아직 자시, 01:30부터 축시예요', () => {
+    const a = calculateSaju({ year: 1999, month: 2, day: 20, calendar: 'solar', hour: 1, minute: 0 });
+    const b = calculateSaju({ year: 1999, month: 2, day: 20, calendar: 'solar', hour: 1, minute: 30 });
+    expect([...a.pillars.hour!][1]).toBe('자');
+    expect([...b.pillars.hour!][1]).toBe('축');
+  });
+  it('시간을 모르면 날짜 기둥은 보정 없이 계산해요', () => {
+    expect(calculateSaju({ year: 1999, month: 2, day: 20, calendar: 'solar', hour: null }).pillars.day).toBe('계묘');
+  });
+});
