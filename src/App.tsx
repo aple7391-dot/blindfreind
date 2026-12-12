@@ -190,7 +190,7 @@ function App(){
   const matchSummary=useMemo(()=>shared&&visitChart?getMatchSummary(shared,visitChart,shared.mbti,visitMbti,language):null,[shared,visitChart,visitMbti,language]);
 
   useEffect(()=>{initAnalytics();track(pathShareId?'공유 링크 방문':'시작 화면 보기');},[]);
-  useEffect(()=>{window.scrollTo(0,0);setError('');},[stage]);
+  useEffect(()=>{if(!(stage==='connect'||stage==='after-share'))window.scrollTo(0,0);else window.scrollTo({top:0,behavior:'smooth'});setError('');},[stage]);
   useEffect(()=>{try{sessionStorage.setItem('blindfriend:connect',JSON.stringify({platform,handle,email,purpose}))}catch{/* private mode */}},[platform,handle,email,purpose]);
   useEffect(()=>{const p=parseBirth(birthText);if(!p)return;try{setZodiac(zodiacFor({year:+p.year,month:+p.month,day:+p.day,calendar,hour:null}))}catch{/* invalid date */}},[birthText,calendar]);
 
@@ -302,22 +302,24 @@ function App(){
       <p className="hint center">재미로 보는 풀이예요. 태어난 시간을 넣으면 더 정확해져요.</p>
     </Screen>;
   }
-  if(stage==='after-share')view=<Screen bottom={<><button className="btn primary" onClick={()=>{track('랜덤 연결 수락');go('connect');}}>연결해주세요</button><button className="btn secondary" onClick={()=>{go('card');setShareSheet(true);}}>다시 공유하기</button></>}>
-    <div className="center-col"><div className="pair"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={64}/><Orb ask color="" size={64}/></div>
-    <Title t={<>공유 완료!<br/>잘 맞는 친구를 기다려요</>} sub="누가 내 합을 확인하면 알려드릴게요"/>
-    {notice&&<p className="notice">{notice}</p>}
-    <div className="tint-box"><b>잘 맞는 SNS 친구를<br/>랜덤으로 연결해줄까요?</b><p>합이 맞는 사람이 나타나면 서로에게 메일로 SNS 아이디를 보내드려요. 둘 다 신청한 경우에만 연결돼요.</p></div></div>
-  </Screen>;
-  if(stage==='connect')view=<Screen top={<header className="topbar"><button className="icon-btn" aria-label="뒤로" onClick={()=>go('after-share')}>‹</button></header>} bottom={<>{err}<button className="btn primary" disabled={busy} onClick={()=>void submitConnect()}>{busy?'신청하는 중…':'연결 신청하기'}</button><button className="btn text" onClick={()=>go('after-share')}>괜찮아요</button></>}>
-    <Title t="어디서 연락받을까요?" sub="X는 X끼리, 인스타는 인스타끼리 연결돼요"/>
-    <div className="toggle tabs" role="tablist">{(['x','instagram'] as Platform[]).map(p=><button key={p} role="tab" aria-selected={platform===p} className={platform===p?'on':''} onClick={()=>setPlatform(p)}>{p==='x'?'X':'인스타그램'}</button>)}</div>
-    <div className="stack8"><div className="row tight"><input className="input" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="btn paste" onClick={()=>void paste()}>붙여넣기</button></div>
-      <a className="link-blue" href={platform==='x'?'https://x.com/settings/your_twitter_data/account':'https://www.instagram.com/accounts/edit/'} target="_blank" rel="noopener" onClick={()=>track('아이디 확인하러 나감')}>아이디가 기억 안 나요? {platform==='x'?'X':'인스타'}에서 확인하기 ›</a>
-      <p className="hint">{platform==='x'?'X':'인스타'}를 다녀와도 입력한 내용은 그대로 남아 있어요</p></div>
-    <Field label="찾는 사이"><div className="chips">{purposes.map(p=><button key={p} className={purpose===p?'chip on':'chip'} onClick={()=>setPurpose(p)}>{p}</button>)}</div></Field>
-    <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} aria-label="연결 메일 받을 주소" placeholder="연결 메일 받을 주소" value={email} onChange={e=>setEmail(e.target.value)}/>
-    <label className="check plain"><input type="checkbox" checked={connectConsent} onChange={e=>setConnectConsent(e.target.checked)}/><span className="box" aria-hidden="true"/>개인정보 수집·이용 동의 (필수)<button className="link mute" onClick={e=>{e.preventDefault();track('개인정보 내용 보기');setDoc('privacy');}}>보기</button></label>
-  </Screen>;
+  if(stage==='after-share'||stage==='connect'){
+    const open=stage==='connect';const pf=platform==='x'?'X':'인스타';
+    const head=<div className="acc-head"><span><b>잘 맞는 SNS 친구를<br/>랜덤으로 연결해줄까요?</b><small>둘 다 신청해야 서로 아이디를 메일로 받아요</small></span><i className={open?'chev up':'chev'} aria-hidden="true"/></div>;
+    view=<Screen bottom={open?<>{err}<button className="btn primary" disabled={busy} onClick={()=>void submitConnect()}>{busy?'신청하는 중…':'연결 신청하기'}</button><button className="btn text" onClick={()=>{go('card');setShareSheet(true);}}>다시 공유하기</button></>:<button className="btn secondary" onClick={()=>{go('card');setShareSheet(true);}}>다시 공유하기</button>}>
+      {open?<div className="done-row"><div className="pair"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={44}/><Orb ask color="" size={44}/></div><div><b>공유 완료!</b><small>누가 내 합을 확인하면 알려드릴게요</small></div></div>
+        :<div className="center-col"><div className="pair"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={64}/><Orb ask color="" size={64}/></div><Title t={<>공유 완료!<br/>잘 맞는 친구를 기다려요</>} sub="누가 내 합을 확인하면 알려드릴게요"/>{notice&&<p className="notice">{notice}</p>}
+          <button className="acc" aria-expanded="false" onClick={()=>{track('랜덤 연결 수락');go('connect');}}>{head}<span className="acc-cta">신청서 펼치기</span></button></div>}
+      {open&&<><section className="acc open"><button className="acc-toggle" aria-expanded="true" onClick={()=>go('after-share')}>{head}</button>
+        <div className="acc-group"><span className="num-label"><em>1</em>어디서 연락받을까요?</span>
+          <div className="toggle tabs blue" role="tablist">{(['x','instagram'] as Platform[]).map(p=><button key={p} role="tab" aria-selected={platform===p} className={platform===p?'on':''} onClick={()=>setPlatform(p)}>{p==='x'?'X':'인스타그램'}</button>)}</div>
+          <div className="input-wrap"><input className="input white" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="in-btn" onClick={()=>void paste()}>붙여넣기</button></div>
+          <a className="link-blue sm" href={platform==='x'?'https://x.com/settings/your_twitter_data/account':'https://www.instagram.com/accounts/edit/'} target="_blank" rel="noopener" onClick={()=>track('아이디 확인하러 나감')}>아이디가 기억 안 나요? {pf}에서 확인하기 ›</a></div>
+        <div className="acc-group"><span className="num-label"><em>2</em>어떤 사이를 찾아요?</span><div className="chips">{purposes.map(p=><button key={p} className={purpose===p?'chip on sm':'chip white sm'} onClick={()=>setPurpose(p)}>{p}</button>)}</div></div>
+        <div className="acc-group"><span className="num-label"><em>3</em>연결되면 받을 메일</span><input className="input white" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} aria-label="연결 메일 받을 주소" placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></div>
+      </section>
+      <label className="check plain pad"><input type="checkbox" checked={connectConsent} onChange={e=>setConnectConsent(e.target.checked)}/><span className="box" aria-hidden="true"/>개인정보 수집·이용 동의 (필수)<button className="link mute" onClick={e=>{e.preventDefault();track('개인정보 내용 보기');setDoc('privacy');}}>보기</button></label></>}
+    </Screen>;
+  }
   if(stage==='underage')view=<Screen bottom={<button className="btn secondary" onClick={startOver}>처음으로</button>}><div className="center-col left"><Orb color={colors.금} size={72}/><Title t={<>만 19세가 되면<br/>다시 만나요</>} sub="입력한 정보는 저장하지 않고 바로 지웠어요"/></div></Screen>;
   if(stage==='visit'){
     if(!shared)view=<Screen bottom={<button className="btn primary" onClick={startOver}>나도 친구 찾기 시작</button>}><div className="center-col left"><Orb ask color="" size={64}/><Title t={<>링크 정보를<br/>불러오지 못했어요</>} sub="공유한 친구에게 링크를 다시 받아 주세요"/></div></Screen>;

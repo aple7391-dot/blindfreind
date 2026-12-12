@@ -162,3 +162,25 @@ input,select{font-size:17px}
 .btn.primary:disabled{opacity:1;background:#D1D6DB;color:#fff;cursor:default}
 .btn:disabled:active{transform:none}
 html{scroll-padding-bottom:120px}
+.acc{width:100%;border:0;border-radius:24px;background:var(--tint);padding:24px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:16px;color:var(--ink)}
+.acc.open{padding:24px 20px;gap:24px;animation:unfold .28s cubic-bezier(.2,.8,.3,1)}
+.acc-toggle{width:100%;border:0;background:none;padding:0;text-align:left;color:inherit}
+.acc-head{width:100%;display:flex;align-items:flex-start;gap:12px}
+.acc-head>span{flex:1;display:flex;flex-direction:column;gap:6px}
+.acc-head b{font-size:19px;font-weight:800;line-height:1.4}.acc-head small{font-size:14px;color:var(--sub);line-height:1.5}
+.chev{width:10px;height:10px;margin:4px 6px 0 0;border-right:2.5px solid var(--blue);border-bottom:2.5px solid var(--blue);transform:rotate(45deg);flex-shrink:0;transition:transform .2s}
+.chev.up{transform:rotate(-135deg);margin-top:10px}
+.acc-cta{display:inline-flex;align-items:center;height:40px;padding:0 16px;border-radius:12px;background:#fff;font-size:15px;font-weight:700;color:var(--blue)}
+.acc-group{width:100%;display:flex;flex-direction:column;gap:12px}
+.num-label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700}
+.num-label em{width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;font-style:normal;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.toggle.blue{background:var(--tag);height:48px}
+.input.white{background:#fff}
+.input-wrap{position:relative}.input-wrap .input{padding-right:100px}
+.in-btn{position:absolute;right:8px;top:8px;height:40px;padding:0 12px;border:0;border-radius:10px;background:var(--bg2);font-size:14px;font-weight:700}
+.link-blue.sm{font-size:13px;font-weight:600}
+.chip.sm{height:36px;font-size:14px}.chip.white{background:#fff}
+.done-row{display:flex;align-items:center;gap:14px;margin-top:8px}
+.done-row>div:last-child{display:flex;flex-direction:column;gap:2px}.done-row b{font-size:20px;font-weight:800}.done-row small{font-size:14px;color:var(--mute)}
+.check.pad{padding:0 4px}
+@keyframes unfold{from{opacity:0;transform:translateY(-8px)}}
