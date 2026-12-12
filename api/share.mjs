@@ -1,6 +1,6 @@
 const esc = (value) => value.replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
-module.exports = function handler(request, response) {
+export default function handler(request, response) {
   const url = new URL(request.url, `https://${request.headers.host || 'blindfreind.vercel.app'}`);
   const id = (url.searchParams.get('id') || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
   const name = esc(url.searchParams.get('name') || '촉촉한 봄비');

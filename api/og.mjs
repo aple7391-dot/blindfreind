@@ -1,10 +1,10 @@
-const { ImageResponse } = require('@vercel/og');
-const React = require('react');
+import { ImageResponse } from '@vercel/og';
+import React from 'react';
 
 const safe = (value, fallback) => (value || fallback).replace(/[<>]/g, '').slice(0, 40);
 const h = React.createElement;
 
-module.exports = async function handler(request, response) {
+export default async function handler(request, response) {
   const url = new URL(request.url, `https://${request.headers.host || 'blindfreind.vercel.app'}`);
   const name = safe(url.searchParams.get('name'), '촉촉한 봄비');
   const day = safe(url.searchParams.get('day'), '계수');
