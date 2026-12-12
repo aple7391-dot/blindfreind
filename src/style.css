@@ -184,3 +184,13 @@ html{scroll-padding-bottom:120px}
 .done-row>div:last-child{display:flex;flex-direction:column;gap:2px}.done-row b{font-size:20px;font-weight:800}.done-row small{font-size:14px;color:var(--mute)}
 .check.pad{padding:0 4px}
 @keyframes unfold{from{opacity:0;transform:translateY(-8px)}}
+.acc-cta{align-self:flex-end}
+.acc.open{gap:28px;padding:24px 20px 28px}
+.acc-close{flex-shrink:0;height:32px;padding:0 12px;border:0;border-radius:10px;background:#fff;font-size:14px;font-weight:700;color:var(--sub)}
+.acc-div{width:100%;height:1px;margin:0;border:0;background:var(--tag)}
+.acc-group{gap:14px}
+.seg-sm{align-self:flex-start;display:flex;padding:3px;border-radius:10px;background:var(--tag)}
+.seg-sm button{height:32px;padding:0 18px;border:0;border-radius:8px;background:transparent;font-size:14px;font-weight:700;color:var(--sub)}
+.seg-sm button.on{background:#fff;color:var(--ink);font-weight:800;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.plain-btn{align-self:flex-start;border:0;background:none;padding:0;text-align:left}
+.return-head{display:flex;align-items:center;gap:14px}.return-head .title{margin-top:0}

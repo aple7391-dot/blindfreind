@@ -184,6 +184,7 @@ function App(){
   const [shareSheet,setShareSheet]=useState(false);
   const saved=(()=>{try{return JSON.parse(sessionStorage.getItem('blindfriend:connect')||'{}')}catch{return {}}})();
   const [platform,setPlatform]=useState<Platform>(saved.platform||'x');const [handle,setHandle]=useState<string>(saved.handle||'');const [email,setEmail]=useState<string>(saved.email||'');const [purpose,setPurpose]=useState<string>(saved.purpose||'친구');const [connectConsent,setConnectConsent]=useState(false);
+  const [leaveSheet,setLeaveSheet]=useState(false);const [returnSheet,setReturnSheet]=useState(false);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [visitBirthText,setVisitBirthText]=useState('');const [visitCalendar,setVisitCalendar]=useState<'solar'|'lunar'>('solar');const [visitMbti,setVisitMbti]=useState('');const [visitChart,setVisitChart]=useState<SajuChart|null>(null);const [opener,setOpener]=useState('');const [copied,setCopied]=useState(false);
   const readings=useMemo(()=>chart?fourReadings(chart,gender,language):[],[chart,gender,language]);
@@ -194,6 +195,19 @@ function App(){
   useEffect(()=>{try{sessionStorage.setItem('blindfriend:connect',JSON.stringify({platform,handle,email,purpose}))}catch{/* private mode */}},[platform,handle,email,purpose]);
   useEffect(()=>{const p=parseBirth(birthText);if(!p)return;try{setZodiac(zodiacFor({year:+p.year,month:+p.month,day:+p.day,calendar,hour:null}))}catch{/* invalid date */}},[birthText,calendar]);
 
+  useEffect(()=>{
+    try{const raw=sessionStorage.getItem('blindfriend:draft');const d=raw?JSON.parse(raw):null;
+      if(d&&d.leaving&&d.profileId&&d.profileId===pathShareId&&d.chart){setChart(d.chart);setBirth(d.birth||null);setGender(d.gender||'');setMbti(d.mbti||'');setZodiac(d.zodiac||'');setInterests(d.interests||[]);setProfileId(d.profileId);setStage('connect');setReturnSheet(true);sessionStorage.setItem('blindfriend:draft',JSON.stringify({...d,leaving:false}));}
+    }catch{/* ignore */}
+    const onVis=()=>{if(document.visibilityState!=='visible')return;try{const d=JSON.parse(sessionStorage.getItem('blindfriend:draft')||'null');if(d?.leaving){setReturnSheet(true);sessionStorage.setItem('blindfriend:draft',JSON.stringify({...d,leaving:false}));}}catch{/* ignore */}};
+    document.addEventListener('visibilitychange',onVis);return()=>document.removeEventListener('visibilitychange',onVis);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  function leaveForId(){
+    try{sessionStorage.setItem('blindfriend:draft',JSON.stringify({leaving:true,profileId,birth,chart,gender,mbti,zodiac,interests}));}catch{/* ignore */}
+    track('아이디 확인하러 나감',{'플랫폼':platform==='x'?'X':'인스타그램'});setLeaveSheet(false);
+    window.open(platform==='x'?'https://x.com/home':'https://www.instagram.com/accounts/edit/','_blank','noopener');
+  }
   function go(next:Stage){setStage(next);}
   function submitBirth(){
     const p=parseBirth(birthText);if(!p)return setError('생년월일 8자리를 입력해 주세요. 예) 1999. 02. 20');
@@ -233,7 +247,7 @@ function App(){
     if(!chart||!birth)return setError('내 카드를 먼저 만들어 주세요.');
     if(!backendConfigured||!supabase)return setError('랜덤 연결은 곧 열려요. 조금만 기다려 주세요.');
     setBusy(true);
-    try{const {data,error:invokeError}=await supabase.functions.invoke('random-connect',{body:{platform,handle:h,email,purpose,birth,mbti,gender,interests,consent:connectConsent}});if(invokeError)throw invokeError;track('랜덤 연결 신청 완료',{'플랫폼':platform==='x'?'X':'인스타그램','찾는 사이':purpose});setNotice(data?.matched?'서로 연결을 신청한 친구가 있어 두 분께 메일을 보냈어요.':'신청했어요. 잘 맞는 친구도 신청하면 두 분께 메일을 보낼게요.');go('after-share');}
+    try{const {data,error:invokeError}=await supabase.functions.invoke('random-connect',{body:{platform,handle:h,email,purpose,birth,mbti,gender,interests,consent:connectConsent}});if(invokeError)throw invokeError;track('랜덤 연결 신청 완료',{'플랫폼':platform==='x'?'X':'인스타그램','찾는 사이':purpose});try{sessionStorage.removeItem('blindfriend:draft')}catch{/* ignore */};setNotice(data?.matched?'서로 연결을 신청한 친구가 있어 두 분께 메일을 보냈어요.':'신청했어요. 잘 맞는 친구도 신청하면 두 분께 메일을 보낼게요.');go('after-share');}
     catch(e){setError(e instanceof Error?e.message:'신청하지 못했어요. 다시 시도해 주세요.');}
     finally{setBusy(false);}
   }
@@ -304,17 +318,21 @@ function App(){
   }
   if(stage==='after-share'||stage==='connect'){
     const open=stage==='connect';const pf=platform==='x'?'X':'인스타';
-    const head=<div className="acc-head"><span><b>잘 맞는 SNS 친구를<br/>랜덤으로 연결해줄까요?</b><small>둘 다 신청해야 서로 아이디를 메일로 받아요</small></span><i className={open?'chev up':'chev'} aria-hidden="true"/></div>;
-    view=<Screen bottom={open?<>{err}<button className="btn primary" disabled={busy} onClick={()=>void submitConnect()}>{busy?'신청하는 중…':'연결 신청하기'}</button><button className="btn text" onClick={()=>{go('card');setShareSheet(true);}}>다시 공유하기</button></>:<button className="btn secondary" onClick={()=>{go('card');setShareSheet(true);}}>다시 공유하기</button>}>
+    const headText=<span><b>잘 맞는 SNS 친구를<br/>랜덤으로 연결해줄까요?</b><small>둘 다 신청해야 서로 아이디를 메일로 받아요</small></span>;
+    const reshare=()=>{go('card');setShareSheet(true);};
+    view=<Screen bottom={open?<>{err}<button className="btn primary" disabled={busy} onClick={()=>void submitConnect()}>{busy?'신청하는 중…':'연결 신청하기'}</button></>:<button className="btn secondary" onClick={reshare}>다시 공유하기</button>}>
       {open?<div className="done-row"><div className="pair"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={44}/><Orb ask color="" size={44}/></div><div><b>공유 완료!</b><small>누가 내 합을 확인하면 알려드릴게요</small></div></div>
         :<div className="center-col"><div className="pair"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={64}/><Orb ask color="" size={64}/></div><Title t={<>공유 완료!<br/>잘 맞는 친구를 기다려요</>} sub="누가 내 합을 확인하면 알려드릴게요"/>{notice&&<p className="notice">{notice}</p>}
-          <button className="acc" aria-expanded="false" onClick={()=>{track('랜덤 연결 수락');go('connect');}}>{head}<span className="acc-cta">신청서 펼치기</span></button></div>}
-      {open&&<><section className="acc open"><button className="acc-toggle" aria-expanded="true" onClick={()=>go('after-share')}>{head}</button>
+          <button className="acc" aria-expanded="false" onClick={()=>{track('랜덤 연결 수락');go('connect');}}><div className="acc-head">{headText}</div><span className="acc-cta">신청서 펼치기</span></button></div>}
+      {open&&<><section className="acc open"><div className="acc-head">{headText}<button className="acc-close" onClick={()=>go('after-share')}>닫기</button></div>
+        <hr className="acc-div"/>
         <div className="acc-group"><span className="num-label"><em>1</em>어디서 연락받을까요?</span>
-          <div className="toggle tabs blue" role="tablist">{(['x','instagram'] as Platform[]).map(p=><button key={p} role="tab" aria-selected={platform===p} className={platform===p?'on':''} onClick={()=>setPlatform(p)}>{p==='x'?'X':'인스타그램'}</button>)}</div>
+          <div className="seg-sm" role="tablist">{(['x','instagram'] as Platform[]).map(p=><button key={p} role="tab" aria-selected={platform===p} className={platform===p?'on':''} onClick={()=>setPlatform(p)}>{p==='x'?'X':'인스타그램'}</button>)}</div>
           <div className="input-wrap"><input className="input white" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="in-btn" onClick={()=>void paste()}>붙여넣기</button></div>
-          <a className="link-blue sm" href={platform==='x'?'https://x.com/settings/your_twitter_data/account':'https://www.instagram.com/accounts/edit/'} target="_blank" rel="noopener" onClick={()=>track('아이디 확인하러 나감')}>아이디가 기억 안 나요? {pf}에서 확인하기 ›</a></div>
+          <button className="link-blue sm plain-btn" onClick={()=>setLeaveSheet(true)}>아이디가 기억 안 나요? {pf}에서 확인하기 ›</button></div>
+        <hr className="acc-div"/>
         <div className="acc-group"><span className="num-label"><em>2</em>어떤 사이를 찾아요?</span><div className="chips">{purposes.map(p=><button key={p} className={purpose===p?'chip on sm':'chip white sm'} onClick={()=>setPurpose(p)}>{p}</button>)}</div></div>
+        <hr className="acc-div"/>
         <div className="acc-group"><span className="num-label"><em>3</em>연결되면 받을 메일</span><input className="input white" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} aria-label="연결 메일 받을 주소" placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></div>
       </section>
       <label className="check plain pad"><input type="checkbox" checked={connectConsent} onChange={e=>setConnectConsent(e.target.checked)}/><span className="box" aria-hidden="true"/>개인정보 수집·이용 동의 (필수)<button className="link mute" onClick={e=>{e.preventDefault();track('개인정보 내용 보기');setDoc('privacy');}}>보기</button></label></>}
@@ -356,6 +374,8 @@ function App(){
       <div className="stack8"><button className="share-row" onClick={()=>void share('x')}><span className="badge x"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.9 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg></span><span className="share-text"><b>X에 올리기</b><small>X가 열리고 카드 이미지가 바로 첨부돼요</small></span><span className="chev">›</span></button>
       <button className="share-row" onClick={()=>void share('instagram')}><span className="badge ig"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1.3" fill="#fff"/></svg></span><span className="share-text"><b>인스타 스토리</b><small>카드가 저장되고 인스타가 열려요</small></span><span className="chev">›</span></button>
       <button className="btn text" onClick={()=>setShareSheet(false)}>닫기</button></div></section></div>}
+    {leaveSheet&&<div className="backdrop" onClick={()=>setLeaveSheet(false)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><Title t={<>정보를 저장해둘게요.<br/>다녀오세요!</>} sub={<>{platform==='x'?'X':'인스타'} 프로필에서 @아이디를 확인하고<br/>이 화면으로 돌아오면 이어서 채울 수 있어요</>}/><div className="stack8"><button className="btn primary" onClick={leaveForId}>{platform==='x'?'X':'인스타그램'} 열기</button><button className="btn text" onClick={()=>setLeaveSheet(false)}>닫기</button></div></section></div>}
+    {returnSheet&&<div className="backdrop" onClick={()=>setReturnSheet(false)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><div className="return-head"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={48} bounce={0}/><Title t="돌아오셨군요!" sub="이어서 내용을 채워볼까요?"/></div><div className="stack8"><button className="btn primary" onClick={()=>{setReturnSheet(false);if(stage!=='connect')go('connect');window.setTimeout(()=>(document.querySelector('input[aria-label="SNS 아이디"]') as HTMLInputElement|null)?.focus(),250);}}>연결 신청하기</button><button className="btn secondary" onClick={()=>{setReturnSheet(false);go('card');setShareSheet(true);}}>다시 공유하기</button></div></section></div>}
     {doc&&<DocScreen doc={doc} onClose={()=>setDoc(null)} onAgree={doc==='privacy'&&stage==='connect'?()=>{setConnectConsent(true);setDoc(null);}:undefined}/>}
   </main>;
   return translateTree(rendered,language);
