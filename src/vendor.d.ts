@@ -21,3 +21,5 @@ declare module 'mixpanel-browser' {
   const mixpanel: MixpanelClient;
   export default mixpanel;
 }
+
+declare const __DEPLOY_DATE__: string;

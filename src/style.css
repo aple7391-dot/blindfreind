@@ -194,3 +194,17 @@ html{scroll-padding-bottom:120px}
 .seg-sm button.on{background:#fff;color:var(--ink);font-weight:800;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .plain-btn{align-self:flex-start;border:0;background:none;padding:0;text-align:left}
 .return-head{display:flex;align-items:center;gap:14px}.return-head .title{margin-top:0}
+.backdrop.center{align-items:center;padding:24px}
+.overlap-modal{position:relative;width:100%;max-width:340px;background:#fff;border-radius:28px;padding:28px 24px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;animation:pop .42s cubic-bezier(.2,1.5,.4,1)}
+.overlap-modal .stack8{width:100%;margin-top:14px}
+.ov-eyebrow{font-size:15px;font-weight:800;color:var(--blue)}
+.ov-tags{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.ov-tags span{padding:6px 12px;border-radius:999px;background:var(--ink);color:#fff;font-size:15px;font-weight:700}
+.overlap-modal h2{margin:4px 0 0;font-size:24px;font-weight:800;line-height:1.35}
+.burst{position:relative;height:88px;display:flex;align-items:center;justify-content:center}
+.burst>i{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--c);opacity:0;animation:fly .9s var(--d) cubic-bezier(.1,.8,.3,1) forwards}
+@keyframes fly{0%{opacity:1;transform:rotate(var(--a)) translateY(0) scale(.6)}70%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(-88px) scale(1)}}
+.tier{font-size:16px;font-weight:800;color:var(--ink)}
+.link.mute-inline{font-size:inherit;color:var(--mute);font-weight:600}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.sect.overlap .chips{gap:6px}
