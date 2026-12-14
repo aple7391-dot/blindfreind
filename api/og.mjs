@@ -5,7 +5,7 @@ import {
   ELEMENT_COLOR,
   elementOfStem,
   STEM_NAMES,
-  lookingItems,
+  friendList,
   normalizeMbti,
   sanitizeInterests,
   shareTags,
@@ -51,34 +51,31 @@ function pill(text, bg, color, fontSize) {
   }, text);
 }
 
-export function shareCardElement({ dayMaster, zodiac, mbti, interests }) {
+export function shareCardElement({ dayMaster, zodiac, mbti, interests, yong }) {
   const stem = stemFromLabel(dayMaster);
   const type = normalizeMbti(mbti);
   const sign = typeof zodiac === 'string' ? zodiac.replace(/[<>]/g, '').trim().slice(0, 12) : '';
   const tags = shareTags(interests);
-  const items = lookingItems(stem, type, 'ko');
   const color = ELEMENT_COLOR[elementOfStem(stem) || '수'] || '#4C7DFF';
-  const partnerEl = elementOfStem(items.find((item) => item.kind === 'partner')?.stem || '');
-  const partnerColor = partnerEl === '금' ? '#8B95A1' : ELEMENT_COLOR[partnerEl] || '#3366FF';
+  const dot = (el) => (el === '금' ? '#8B95A1' : ELEMENT_COLOR[el] || '#3366FF');
+  const rows = friendList(stem, ELEMENT_COLOR[yong] ? yong : '', type, 'ko').map((item) => ({ color: item.kind === 'mbti' ? '#3366FF' : dot(item.element), parts: [[item.text, '#191F28']] }));
+  if (tags.length) rows.push({ color: '#3366FF', parts: [[tags.join(' '), '#3366FF'], [' 좋아하는 친구', '#191F28']] });
   const name = CHARACTER_NAMES[stem] || '친구';
-  const who = [STEM_NAMES[stem] || '', type, sign].filter(Boolean).join(' · ');
-  const eyeBig = () => h('div', { style: { width: 48, height: 48, borderRadius: 24, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { style: { width: 24, height: 24, borderRadius: 12, background: '#191F28' } }));
-  return h('div', { style: { width: 1200, height: 630, display: 'flex', background: '#EEF3FF', padding: '52px 64px', color: '#191F28', fontFamily: 'Pretendard' } },
-    h('div', { style: { width: 680, height: 526, display: 'flex', flexDirection: 'column', paddingRight: 36 } },
-      h('div', { style: { display: 'flex' } }, h('div', { style: { display: 'flex', padding: '10px 18px', borderRadius: 999, background: '#3366FF', color: '#fff', fontFamily: 'Jua', fontSize: 30, lineHeight: 1 } }, '#트친소')),
-      h('div', { style: { marginTop: 26, fontSize: 60, fontWeight: 700, letterSpacing: -1.5, lineHeight: 1.1 } }, '이런 트친 찾아요'),
-      h('div', { style: { display: 'flex', flexDirection: 'column', marginTop: 24, gap: 14 } },
-        ...items.map((item, index) => h('div', { key: index, style: { display: 'flex', alignItems: 'center', gap: 18, fontSize: 32, fontWeight: 700, lineHeight: 1.3 } },
-          h('div', { style: { width: 12, height: 12, borderRadius: 6, background: item.kind === 'partner' ? partnerColor : '#3366FF', flexShrink: 0 } }),
-          h('div', { style: { display: 'flex' } }, item.text)))),
-      tags.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 24 } }, ...tags.map((tag) => pill(tag, '#FFFFFF', '#191F28', 26))) : null,
-      h('div', { style: { marginTop: 'auto', fontSize: 26, fontWeight: 700, color: '#3366FF' } }, '나랑 합 몇 점인지 확인해줘 ↗')),
-    h('div', { style: { width: 356, height: 526, borderRadius: 32, background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 46 } },
-      h('div', { style: { width: 206, height: 206, borderRadius: 103, background: '#EEF3FF', display: 'flex', alignItems: 'center', justifyContent: 'center' } },
-        h('div', { style: { width: 184, height: 184, borderRadius: 92, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28 } }, eyeBig(), eyeBig())),
-      h('div', { style: { marginTop: 24, fontFamily: 'Jua', fontSize: 46, lineHeight: 1 } }, name),
-      h('div', { style: { marginTop: 16, fontSize: 22, fontWeight: 600, color: '#4E5968' } }, who),
-      h('div', { style: { marginTop: 'auto', marginBottom: 30, fontFamily: 'Jua', fontSize: 24, color: '#8B95A1' } }, '블라인드 친구 만들기')));
+  const who = [STEM_NAMES[stem] || '', type, sign].filter(Boolean).join('·');
+  const eyeBig = () => h('div', { style: { width: 30, height: 30, borderRadius: 15, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { style: { width: 15, height: 15, borderRadius: 8, background: '#191F28' } }));
+  return h('div', { style: { width: 1200, height: 630, display: 'flex', flexDirection: 'column', background: '#FFFDF8', padding: '48px 72px 40px', color: '#191F28', fontFamily: 'Pretendard', position: 'relative' } },
+    h('div', { style: { fontSize: 28, fontWeight: 700, color: '#3366FF' } }, '#트친소'),
+    h('div', { style: { marginTop: 14, fontFamily: 'Jua', fontSize: 84, lineHeight: 1 } }, '친구 찾아요'),
+    h('div', { style: { position: 'absolute', right: 72, top: 54, display: 'flex', flexDirection: 'column', alignItems: 'center' } },
+      h('div', { style: { width: 124, height: 124, borderRadius: 62, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 } }, eyeBig(), eyeBig()),
+      h('div', { style: { marginTop: 12, fontFamily: 'Jua', fontSize: 28 } }, name)),
+    h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16, marginTop: 34 } },
+      ...rows.map((row, index) => h('div', { key: index, style: { display: 'flex', alignItems: 'center', gap: 20, fontSize: 36, fontWeight: 700, lineHeight: 1.25 } },
+        h('div', { style: { width: 12, height: 12, borderRadius: 6, background: row.color, flexShrink: 0 } }),
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', maxWidth: 1000 } }, ...row.parts.map(([text, c], i) => h('span', { key: i, style: { color: c, whiteSpace: 'pre' } }, text)))))),
+    h('div', { style: { marginTop: 'auto', borderTop: '2px solid #E5E8EB', paddingTop: 22, display: 'flex', justifyContent: 'space-between', fontSize: 24, fontWeight: 600 } },
+      h('div', { style: { color: '#6B7684' } }, `저는 ${name}${who ? ` (${who})` : ''}`),
+      h('div', { style: { color: '#3366FF', fontWeight: 700 } }, '내가 무슨 친구인지는 링크에서 10초 ↗')));
 }
 
 export async function renderSharePng(props) {
@@ -94,6 +91,7 @@ export default async function handler(request, response) {
     zodiac: url.searchParams.get('zodiac') || '',
     mbti: url.searchParams.get('mbti') || '',
     interests: sanitizeInterests(url.searchParams.getAll('tag')),
+    yong: url.searchParams.get('yong') || '',
   });
   response.statusCode = 200;
   response.setHeader('Content-Type', 'image/png');

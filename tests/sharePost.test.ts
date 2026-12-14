@@ -5,6 +5,8 @@ import {
   HARMONY,
   POST_LIMIT,
   buildSharePost,
+  friendList,
+  yongElement,
   mbtiFits,
   publicProfileJson,
   readPublicProfile,
@@ -50,7 +52,7 @@ describe('트친소 share post', () => {
       shareId: 'abc',
     });
     const pub = readPublicProfile(raw);
-    expect(pub).toEqual({ dayMaster: '정', mbti: 'ENFJ', zodiac: '물병자리', interests: ['애니', '아이돌', '다꾸', '파란딱지', '나만의태그'] });
+    expect(pub).toEqual({ dayMaster: '정', yong: '토', mbti: 'ENFJ', zodiac: '물병자리', interests: ['애니', '아이돌', '다꾸', '파란딱지', '나만의태그'] });
     expect(JSON.stringify(pub)).not.toContain('1999');
     expect(JSON.stringify(pub)).not.toContain('secret@');
     expect(JSON.stringify(pub)).not.toContain('여성');
@@ -58,13 +60,13 @@ describe('트친소 share post', () => {
     expect(echoed).not.toContain('1999');
     expect(echoed).not.toContain('secret@example.com');
     expect(echoed).not.toContain('hour');
-    const post = buildSharePost({ dayMaster: pub.dayMaster, zodiac: pub.zodiac, mbti: pub.mbti, interests: pub.interests });
-    expect(post.text.startsWith('#트친소')).toBe(true);
-    expect(post.text).toContain('저는 밤길 촛불이에요 · 정화 · ENFJ · 물병자리');
-    expect(post.text).toContain('#애니 #아이돌 #다꾸 #파란딱지 #나만의태그 좋아하는 분');
-    expect(post.text).toContain('이런 트친 찾아요');
-    expect(post.text).toContain('임수(넓은 바다)랑 서로 채워주는');
-    expect(post.text).toContain('ENFJ·INFJ');
+    const post = buildSharePost({ dayMaster: pub.dayMaster, zodiac: pub.zodiac, mbti: pub.mbti, interests: pub.interests, yong: pub.yong });
+    expect(post.text.startsWith('#트친소 친구 찾아요')).toBe(true);
+    expect(post.text).toContain('• 임수 친구');
+    expect(post.text).toContain('• 무토·기토 친구');
+    expect(post.text).toContain('• ENFJ·INFJ 친구');
+    expect(post.text).toContain('• #애니 #아이돌 #다꾸 #파란딱지 #나만의태그 좋아하는 친구');
+    expect(post.text).not.toMatch(/남자|여자/);
     expect(post.text).not.toMatch(/https?:\/\//);
     expect(post.text).not.toContain('1999');
     expect(post.text).not.toContain('@');
@@ -78,11 +80,13 @@ describe('트친소 share post', () => {
       zodiac: '염소자리',
       mbti: 'INFP',
       interests: ['개발자', '독서', '게임', '러닝'],
+      yong: '화',
     });
-    expect(post.text).toContain('저는 큰 나무예요 · 갑목 · INFP · 염소자리');
-    expect(post.text).toContain('#개발자 #독서 #게임 #러닝 좋아하는 분');
-    expect(post.text).toContain('기토(기름진 들판)');
-    expect(post.text).toContain('MBTI는 INFP·ENFP·ISFP처럼 결이 비슷한');
+    expect(post.text).toContain('저는 큰 나무(갑목·INFP·염소자리)');
+    expect(post.text).toContain('• 기토 친구');
+    expect(post.text).toContain('• 병화·정화 친구');
+    expect(post.text).toContain('• #개발자 #독서 #게임 #러닝 좋아하는 친구');
+    expect(post.text).toContain('링크에서 10초');
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
     expect(shareTitle('갑')).toBe('큰 나무 트친소 · 블라인드 친구 만들기');
     expect(shareBlurb({ dayMaster: '갑', zodiac: '염소자리', mbti: 'INFP', interests: ['개발자', '독서'] })).toContain('#개발자');
@@ -92,8 +96,8 @@ describe('트친소 share post', () => {
   it('omits tags and MBTI when the person skipped them', () => {
     const post = buildSharePost({ dayMaster: '계', zodiac: '물고기자리', mbti: '', interests: [] });
     expect(post.text.match(/#/g)).toHaveLength(1);
-    expect(post.text).not.toContain('MBTI는');
-    expect(post.text).toContain('무토(넓은 산)랑 서로 채워주는');
+    expect(post.text).toContain('• 무토 친구');
+    expect(post.text).not.toMatch(/[EI][SN][TF][JP]/);
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
   });
 
@@ -105,9 +109,8 @@ describe('트친소 share post', () => {
       interests: ['가나다라마바사아자차', '일이삼사오육칠팔구십', '커스텀태그입니다', '페스티벌모임', 'ABCDEFGHIJ'],
     });
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
-    expect(post.text).toContain('반짝이는 보석');
-    expect(post.text).toContain('이런 트친 찾아요');
-    expect(post.text).toContain('병화(한여름 태양)');
+    expect(post.text).toContain('친구 찾아요');
+    expect(post.text).toContain('• 병화 친구');
     expect(xWeightedLength('가')).toBe(2);
     expect(xWeightedLength('A')).toBe(1);
     expect(xWeightedLength('·')).toBe(1);
@@ -128,7 +131,8 @@ describe('트친소 share post', () => {
     const response = { statusCode: 0, setHeader() {}, end(html: string) { body = html; } };
     handler({ url: `https://blindfreind.vercel.app/api/share?id=abc&profile=${encodeURIComponent(profile)}`, headers: { host: 'blindfreind.vercel.app' } }, response);
     expect(body).toContain('밤길 촛불 트친소 · 블라인드 친구 만들기');
-    expect(body).toContain('임수(넓은 바다)랑 서로 채워주는 트친을 찾아요');
+    expect(body).toContain('친구 찾아요');
+    expect(body).toContain('임수 친구');
     expect(body).toContain('#애니');
     expect(body).toContain('stem=%EC%A0%95');
     expect(body).toContain('tag=%EC%95%A0%EB%8B%88');
@@ -137,10 +141,11 @@ describe('트친소 share post', () => {
     expect(body).not.toContain('hour');
   });
 
-  it('uses 이랑 after a final consonant and 랑 otherwise', () => {
-    expect(buildSharePost({ dayMaster: '병', zodiac: '사자자리' }).text).toContain('신금(반짝이는 보석)이랑');
-    expect(buildSharePost({ dayMaster: '계', zodiac: '물고기자리' }).text).toContain('무토(넓은 산)랑');
-    expect(buildSharePost({ dayMaster: '을', zodiac: '양자리' }).text).toContain('경금(단단한 쇠)이랑');
+  it('lists 용신 stems without repeating the 천간합 partner', () => {
+    expect(friendList('계', '토', 'INFP').map((item) => item.text)).toEqual(['무토 친구', '기토 친구', 'INFP·ENFP 친구']);
+    expect(friendList('병', '', '').map((item) => item.text)).toEqual(['신금 친구']);
+    expect(yongElement({ dayMaster: '계', pillars: { month: '병인' }, elements: { 목: 2, 화: 1, 토: 1, 금: 0, 수: 4 } })).toBe('화');
+    expect(yongElement({ dayMaster: '계', pillars: { month: '병인' }, elements: { 목: 3, 화: 2, 토: 1, 금: 0, 수: 2 } })).toBe('금');
   });
 
   it('caps interests at the five the picker allows', () => {
