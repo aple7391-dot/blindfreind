@@ -63,3 +63,18 @@ describe('30분 단위 시간 보정', () => {
     expect(calculateSaju({ year: 1999, month: 2, day: 20, calendar: 'solar', hour: null }).pillars.day).toBe('계묘');
   });
 });
+
+import { compatScore } from '../src/App';
+describe('합 점수: 일간 + 일지 + 양방향 오행', () => {
+  const chart = (day: string, month = '병인', elements = { 목: 2, 화: 2, 토: 2, 금: 1, 수: 1 }) => ({ dayMaster: [...day][0], pillars: { year: '기묘', month, day, hour: null }, elements } as never);
+  it('같은 일간 관계라도 일지 육합이면 점수가 오르고 충이면 내려가요', () => {
+    const base = compatScore(chart('계묘'), chart('무인'), '', '').saju;
+    const liuhe = compatScore(chart('계묘'), chart('무술'), '', '').saju; // 묘술 육합
+    const clash = compatScore(chart('계묘'), chart('무유'), '', '').saju; // 묘유 충
+    expect(liuhe).toBeGreaterThan(base);
+    expect(clash).toBeLessThan(base);
+  });
+  it('천간합이 천간충보다 높아요', () => {
+    expect(compatScore(chart('계묘'), chart('무인'), '', '').saju).toBeGreaterThan(compatScore(chart('계묘'), chart('정인'), '', '').saju);
+  });
+});

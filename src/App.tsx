@@ -52,7 +52,7 @@ function fourReadings(chart:SajuChart,gender:string,language:Language='ko'){
   const partnerGender=genderWord(gender);const genderText=partnerGender?`${partnerGender} ${stemNames[other]}`:`${stemNames[other]} 친구`;
   const line1={text:`${genderText}와 서로 채워주는 흐름일지도요.`,evidence:`${stemNames[dayStem]}·${stemNames[other]} 천간합 (${stemHanja[dayStem]}${stemHanja[other]}合)`,element:stemElement(other)};
   const yong=useElement(chart),yongStems=stems.filter(s=>stemElement(s)===yong);
-  const line2={text:`${yong} 기운을 가진 ${yongStems.map(s=>stemNames[s]).join('·')} 친구가 힘이 될 수 있어요.`,evidence:`용신 ${yong} · 오행 참고`,element:yong};
+  const line2={text:`${yong} 기운을 가진 ${yongStems.map(s=>stemNames[s]).join('·')} 친구가 힘이 될 수 있어요.`,evidence:`참고로 본 필요한 기운 ${yong} · 오행 참고`,element:yong};
   const triad=triads.find(group=>group.includes(dayBranch));const pair=sixPairs[dayBranch];
   let line3;if(triad){const others=triad.filter(x=>x!==dayBranch);line3={text:`일지가 ${others.join('·')}인 사람과 말이 잘 통할 수 있어요.`,evidence:`${[...triad].sort((a,b)=>branches.indexOf(a)-branches.indexOf(b)).join('')} 삼합 (${branchHanja[dayBranch]} 기준)`,element:branchElements[others[0]]||'목'};}else{line3={text:`일지가 ${pair||'해'}인 사람과 편안한 리듬을 나눌 수 있어요.`,evidence:`${dayBranch}${pair||'해'} 육합`,element:branchElements[pair||'해']||'수'};}
   let line4;if(stemClash[dayStem]){const clash=stemClash[dayStem];line4={text:`${stemNames[clash]}와는 생각이 부딪힐 때가 있을 수 있어요.`,evidence:`${stemNames[dayStem]}·${stemNames[clash]} 천간충 (${stemHanja[dayStem]}${stemHanja[clash]}沖)`,element:stemElement(clash),negative:true};}else{const clash=branchClash[dayBranch]||'유';line4={text:`일지가 ${clash}인 사람과는 속도를 맞추는 데 시간이 걸릴 수 있어요.`,evidence:`${dayBranch}${clash} 지지충 (${branchHanja[dayBranch]}${branchHanja[clash]}沖)`,element:branchElements[clash]||'금',negative:true};}
@@ -67,27 +67,43 @@ function fourReadings(chart:SajuChart,gender:string,language:Language='ko'){
   }
   return [line1,line2,line3,line4];
 }
+/** 합 점수 (우리 설계값 · 명리 문헌에 정해진 공식은 없어요)
+ *  공개 배점 사례(사주첩·명리원·운세캐스트)를 참고해 일간과 일지를 함께 보고, 오행은 두 사람 원국 전체로 양방향 보완을 봐요.
+ *  사주 = 62 + 일간(합 +18 · 상생 +10 · 같은 오행 +4 · 상극 −6 · 충 −12) + 일지(육합 +12 · 같은 삼합 +10 · 충 −16), 40~99
+ *  오행 = 64 + 상대 원국에 내 필요한 기운 있음 +13(2개 이상 +4) + 내 원국에 상대 필요한 기운 있음 +13(2개 이상 +4)
+ *  MBTI = 68 + 같은 글자 수 × 7 (미입력 70)
+ *  합계 = 사주 45% + 오행 30% + MBTI 25% */
+export function compatScore(pa:SajuChart,pb:SajuChart,ma:string,mb:string){
+  const a=pa.dayMaster,b=pb.dayMaster,ea=stemElement(a),eb=stemElement(b);
+  const stem=combine[b]===a?'합':stemClash[b]===a?'충':ea===eb?'같음':(generating[ea]===eb||generating[eb]===ea)?'상생':'상극';
+  const ja=[...pa.pillars.day][1]||'',jb=[...pb.pillars.day][1]||'';
+  const branch=sixPairs[ja]===jb?'육합':branchClash[ja]===jb?'충':(ja!==jb&&triads.some(t=>t.includes(ja)&&t.includes(jb)))?'삼합':'';
+  const g={합:18,상생:10,같음:4,상극:-6,충:-12}[stem],j={육합:12,삼합:10,충:-16,'':0}[branch];
+  const saju=Math.max(40,Math.min(99,62+g+j));
+  const needA=useElement(pa),needB=useElement(pb),hasA=pb.elements[needA]||0,hasB=pa.elements[needB]||0;
+  const element=64+(hasA?13:0)+(hasA>=2?4:0)+(hasB?13:0)+(hasB>=2?4:0);
+  const common=ma&&mb?[...ma].filter((letter)=>mb.includes(letter)).length:null;
+  const mbti=common===null?70:68+common*7;
+  return {total:Math.round(saju*.45+element*.30+mbti*.25),saju,element,mbti,stem,branch,needA,needB,hasA,hasB,common};
+}
 function getMatchSummary(profile:SharedProfile,visitor:SajuChart,profileMbti:string,visitorMbti:string,language:Language){
-  const a=profile.chart.dayMaster,b=visitor.dayMaster;
-  const sajuScore=combine[b]===a?92:stemClash[b]===a?64:stemElement(a)===stemElement(b)?84:78;
-  const needed=useElement(profile.chart);const elementScore=stemElement(b)===needed?92:stemElement(a)===stemElement(b)?84:74;
-  const common=profileMbti&&visitorMbti?[...profileMbti].filter((letter)=>visitorMbti.includes(letter)).length:null;
-  const mbtiScore=common===null?70:68+common*7;
-  const total=Math.round(sajuScore*.4+elementScore*.35+mbtiScore*.25);
+  const c=compatScore(profile.chart,visitor,profileMbti,visitorMbti);
+  const stemText={합:'두 사람의 일간이 전통적으로 \'합\'이라 부르는 짝이에요',상생:'두 일간이 서로 북돋는 흐름이에요',같음:'두 일간이 같은 기운이라 결이 비슷해요',상극:'두 일간이 달라서 새로운 자극이 될 수 있어요',충:'두 일간이 부딪히는 짝이라 맞춰 갈 점이 있어요'}[c.stem];
+  const branchText={육합:' · 일지도 육합이라 일상 리듬이 잘 맞는 편이에요',삼합:' · 일지가 같은 삼합 묶음이에요',충:' · 일지가 충이라 생활 리듬은 맞춰 가야 해요','':''}[c.branch];
+  const both=c.hasA&&c.hasB,one=c.hasA||c.hasB;
+  const ko=[`${stemText}${branchText}`,
+    both?`서로에게 부족한 기운(${c.needA}·${c.needB})을 채워 줄 수 있어요`:c.hasA?`공유한 친구에게 필요한 ${c.needA} 기운이 나한테 있어요`:c.hasB?`나한테 필요한 ${c.needB} 기운이 공유한 친구에게 있어요`:'서로 다른 기운이라 채워 주는 사이는 아니에요',
+    c.common===null?'MBTI를 넣지 않아 기본 점수로 봤어요':c.common>=3?'MBTI 선호가 여러 부분에서 비슷해요':'MBTI 성향이 달라서 서로 보완될 수 있어요'];
   const reasons=language==='en'?[
-    combine[b]===a?'Your day stems form a traditional harmony.':stemClash[b]===a?'Your day stems may challenge each other in an interesting way.':'Your day-stem energies offer a balanced contrast.',
-    stemElement(b)===needed?'Their day-master element supports your helpful element.':'Your five-element mix brings different strengths.',
-    common===null?'MBTI is optional, so this part is a neutral baseline.':common>=3?'You share several MBTI preferences.':'Your MBTI preferences can complement each other.',
+    c.stem==='합'?'Your day stems form a traditional harmony pair.':c.stem==='충'?'Your day stems clash, so there is something to tune.':'Your day stems sit in a balanced relation.',
+    one?'One of you has the element the other needs.':'Your elements do not fill each other\'s gaps.',
+    c.common===null?'MBTI was skipped, so this is a neutral baseline.':c.common>=3?'You share several MBTI preferences.':'Your MBTI preferences can complement each other.',
   ]:language==='ja'?[
-    combine[b]===a?'二人の日干は伝統的な干合の関係です。':stemClash[b]===a?'日干の違いが面白い刺激になりそうです。':'日干の気がバランスよく異なります。',
-    stemElement(b)===needed?'相手の日主があなたに必要な五行を支えます。':'異なる五行がそれぞれの強みを持ち寄ります。',
-    common===null?'MBTIは任意のため、ここでは基準点を表示しています。':common>=3?'MBTIの好みがいくつか共通しています。':'異なるMBTIの好みが補い合いそうです。',
-  ]:[
-    combine[b]===a?'두 사람의 일간이 전통적인 천간합을 이뤄요.':stemClash[b]===a?'일간 차이가 서로에게 새로운 자극이 될 수 있어요.':'서로 다른 일간 기운이 균형을 이뤄요.',
-    stemElement(b)===needed?'상대의 일간 오행이 내게 필요한 기운을 보태요.':'서로 다른 오행이 각자의 장점을 나눠요.',
-    common===null?'MBTI는 선택 항목이라 기본 점수로 계산했어요.':common>=3?'MBTI 선호가 여러 부분에서 비슷해요.':'서로 다른 MBTI 성향이 보완될 수 있어요.',
-  ];
-  return {total,items:[{label:language==='en'?'Saju':language==='ja'?'四柱':'사주',score:sajuScore,reason:reasons[0]},{label:language==='en'?'Elements':language==='ja'?'五行':'오행',score:elementScore,reason:reasons[1]},{label:'MBTI',score:mbtiScore,reason:reasons[2]}]};
+    c.stem==='합'?'二人の日干は伝統的な干合の関係です。':c.stem==='충'?'日干がぶつかる組み合わせです。':'日干の気がほどよい関係です。',
+    one?'どちらかが相手に必要な五行を持っています。':'五行の補い合いは少なめです。',
+    c.common===null?'MBTIは未入力のため基準点です。':c.common>=3?'MBTIの好みがいくつか共通しています。':'異なるMBTIが補い合いそうです。',
+  ]:ko;
+  return {total:c.total,items:[{label:language==='en'?'Saju':language==='ja'?'四柱':'사주',score:c.saju,reason:reasons[0]},{label:language==='en'?'Elements':language==='ja'?'五行':'오행',score:c.element,reason:reasons[1]},{label:'MBTI',score:c.mbti,reason:reasons[2]}]};
 }
 function safeProfile(id:string){try{return JSON.parse(localStorage.getItem(`blindfriend:${id}`)||'null') as SharedProfile|null}catch{return null}}
 function profileFromLink(id:string){try{const value=new URLSearchParams(location.search).get('profile');if(!value)return null;const profile=JSON.parse(value) as SharedProfile;return profile?.chart?.pillars?.day?{...profile,shareId:id}:null}catch{return null}}
@@ -166,12 +182,12 @@ function BirthField({value,onChange,onDone}:{value:string;onChange:(v:string)=>v
 }
 function hourOptions(){return <><option value="">몰라요</option>{Array.from({length:48},(_,i)=>{const h=String(Math.floor(i/2)).padStart(2,'0'),m=i%2?'30':'00';return <option value={`${h}:${m}`} key={i}>{h}시 {m}분</option>;})}</>;}
 function handleFrom(text:string){const t=text.trim();const m=t.match(/(?:x\.com|twitter\.com|instagram\.com)\/([A-Za-z0-9._]{1,30})/);return (m?m[1]:t).replace(/^@/,'').replace(/[^A-Za-z0-9._]/g,'').slice(0,30);}
-/** 점수 문구 규칙 (점수 분포: 66~93, 중앙값 약 80)
- *  85점 이상 → 놓치면 후회해요! (상위 약 17%)
- *  80~84점  → 환상의 짝꿍 찾았다 (약 34%)
- *  75~79점  → 나쁘지 않은 친구 발견 (약 35%)
- *  74점 이하 → 꼭 연락해야 할까요? (약 14%) */
-export function scoreTier(n:number){return n>=85?'놓치면 후회해요!':n>=80?'환상의 짝꿍 찾았다':n>=75?'나쁘지 않은 친구 발견':'꼭 연락해야 할까요?';}
+/** 점수 문구 규칙 (새 합 점수 분포: 무작위 6,000쌍 기준 54~95, 중앙값 77)
+ *  83점 이상 → 놓치면 후회해요! (상위 약 16%)
+ *  78~82점  → 환상의 짝꿍 찾았다 (약 33%)
+ *  70~77점  → 나쁘지 않은 친구 발견 (약 37%)
+ *  69점 이하 → 꼭 연락해야 할까요? (약 14%) */
+export function scoreTier(n:number){return n>=83?'놓치면 후회해요!':n>=78?'환상의 짝꿍 찾았다':n>=70?'나쁘지 않은 친구 발견':'꼭 연락해야 할까요?';}
 const ME_KEY='blindfriend:me';
 type SavedMe={profileId:string;birth:BirthInput;chart:SajuChart;gender:string;mbti:string;zodiac:string;interests:string[];savedAt:number};
 function loadMe():SavedMe|null{try{const d=JSON.parse(localStorage.getItem(ME_KEY)||'null');return d?.profileId&&d?.chart?d:null;}catch{return null;}}
@@ -328,14 +344,14 @@ function App(){
         <Orb color={colors[el]} size={88} bounce={0}/>
         <div className="tags"><span className="tag n">#{stemNames[chart.dayMaster]}{gender?` · ${gender==='여성'?'여자':gender==='남성'?'남자':gender}`:''}</span><span className="tag n">#{zodiac}{mbti?` · ${mbti}`:''}</span></div>
         <h2 className="char-name">{characterNames[chart.dayMaster]}</h2>
-        <p className="accent">{yong} 기운을 가진 친구랑 잘 맞을 거예요</p>
+        <p className="accent">참고로 보면, {yong} 기운이 있는 친구와 서로 채워 줄 수 있어요</p>
         <div className="oh-tiles">{elementOrder.map(e=><div key={e}><span className="tile"><i style={{height:`${Math.min(100,chart.elements[e]/3*100)}%`,background:colors[e]}}/></span><small>{e} {chart.elements[e]}</small></div>)}</div>
       </section>
       <h3 className="sec-title">잘 맞는 사람</h3>
       <section className="list-card">{readings.map((r,i)=><div className="reading" key={i}><p><i style={{background:colors[r.element]}}/>{r.text}</p><small>{r.evidence}</small></div>)}</section>
       <h3 className="sec-title">이런 친구와 집중 연결할까요?</h3>
       <section className="list-card checks">{shortLabels.map((l,i)=><label key={i} className="check"><input type="checkbox" checked={focus.includes(i)} onChange={()=>{setFocus(o=>o.includes(i)?o.filter(x=>x!==i):[...o,i]);track('집중 연결 선택');}}/><span className="box" aria-hidden="true"/>{l}</label>)}</section>
-      <p className="hint center">재미로 보는 풀이예요. 태어난 시간을 넣으면 더 정확해져요.<br/>다시 볼 수 있게 이 기기에만 기억해요 · <button className="link mute-inline" onClick={forgetMe}>이 기기에서 지우기</button></p>
+      <p className="hint center">재미로 보는 풀이예요. 전통 명리 해석을 바탕으로 한 참고용이에요.{birth?.hour==null?' 태어난 시간을 몰라서 여섯 글자로 봤어요.':''}<br/>다시 볼 수 있게 이 기기에만 기억해요 · <button className="link mute-inline" onClick={forgetMe}>이 기기에서 지우기</button></p>
     </Screen>;
   }
   if(stage==='after-share'||stage==='connect'){
@@ -387,6 +403,7 @@ function App(){
         <div className="infos"><Info label="사주" value={stemNames[s.dayMaster]} sub={shared.gender==='여성'?'여자':shared.gender==='남성'?'남자':`${elementWord[stemElement(s.dayMaster)]} 기운`}/><Info label="별자리" value={shared.zodiac||'—'} sub="별자리"/><Info label="MBTI" value={shared.mbti||'—'} sub={mbtiNames[shared.mbti]||'선택 안 함'}/></div></section>
       {overlapTags.length>0&&<section className="sect overlap"><span className="sect-label">겹치는 장르</span><div className="chips">{overlapTags.map(t=><span key={t} className="chip on sm">#{t}</span>)}</div></section>}
       <section className="sect"><span className="sect-label">왜 잘 맞을까</span>{matchSummary.items.map(it=><div key={it.label} className="score-item"><div><b>{it.label}</b><span>{it.reason}</span><strong>{it.score}</strong></div><div className="bar"><i style={{width:`${it.score}%`}}/></div></div>)}</section>
+      <p className="hint center">재미로 보는 풀이예요. 점수는 공개 배점 사례를 참고해 저희가 정한 값이에요.</p>
       <section className="sect opener"><div><span className="sect-label">이렇게 말 걸어보세요</span><p>{opener}</p></div><button className="btn copy" onClick={()=>{void navigator.clipboard?.writeText(opener).then(()=>{setCopied(true);window.setTimeout(()=>setCopied(false),1600);});}}>{copied?'복사됨':'복사'}</button></section>
     </Screen>;}
 
