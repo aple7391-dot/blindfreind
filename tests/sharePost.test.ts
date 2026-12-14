@@ -62,7 +62,7 @@ describe('트친소 share post', () => {
     expect(echoed).not.toContain('hour');
     const post = buildSharePost({ dayMaster: pub.dayMaster, zodiac: pub.zodiac, mbti: pub.mbti, interests: pub.interests, yong: pub.yong });
     expect(post.text.startsWith('#트친소 #애니_트친소')).toBe(true);
-    expect(post.text).toContain('같이 애니 얘기할 친구 찾아요');
+    expect(post.text).toContain('친구를 찾습니다.');
     expect(post.text).toContain('ENFJ·INFJ면 결이 비슷해요');
     expect(post.text).toContain('#애니 #아이돌 #다꾸 #파란딱지 #나만의태그');
     expect(post.text).not.toMatch(/남자|여자|정화|임수|일간/);
@@ -81,12 +81,12 @@ describe('트친소 share post', () => {
       interests: ['개발자', '독서', '게임', '러닝'],
       yong: '화',
     });
-    expect(post.text).toContain('개발자 트친 찾아요');
+    expect(post.text).toContain('친구를 찾습니다.');
     expect(post.text).toContain('서로 채워 주는 사이면 더 좋아요');
     expect(post.text).toContain('#개발자 #독서 #게임 #러닝');
     expect(post.text).not.toMatch(/갑목|기토|큰 나무/);
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
-    expect(shareTitle('갑', ['게임'])).toBe('같이 게임할 친구 찾아요 · 트친소');
+    expect(shareTitle('갑', ['게임'])).toBe('친구를 찾습니다. · 트친소');
     expect(shareBlurb({ dayMaster: '갑', zodiac: '염소자리', mbti: 'INFP', interests: ['개발자', '독서'] })).toContain('#개발자');
     expect(shareBlurb({ dayMaster: '갑', zodiac: '염소자리', mbti: 'INFP', interests: ['개발자'] })).not.toContain('@');
   });
@@ -94,7 +94,7 @@ describe('트친소 share post', () => {
   it('omits tags and MBTI when the person skipped them', () => {
     const post = buildSharePost({ dayMaster: '계', zodiac: '물고기자리', mbti: '', interests: [] });
     expect(post.text.match(/#/g)).toHaveLength(1);
-    expect(post.text).toContain('말이 잘 통하는 친구 찾아요');
+    expect(post.text).toContain('친구를 찾습니다.');
     expect(post.text).not.toMatch(/[EI][SN][TF][JP]/);
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
   });
@@ -107,7 +107,7 @@ describe('트친소 share post', () => {
       interests: ['가나다라마바사아자차', '일이삼사오육칠팔구십', '커스텀태그입니다', '페스티벌모임', 'ABCDEFGHIJ'],
     });
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
-    expect(post.text).toContain('친구 찾아요');
+    expect(post.text).toContain('친구를 찾습니다.');
     expect(xWeightedLength('가')).toBe(2);
     expect(xWeightedLength('A')).toBe(1);
     expect(xWeightedLength('·')).toBe(1);
@@ -127,7 +127,7 @@ describe('트친소 share post', () => {
     let body = '';
     const response = { statusCode: 0, setHeader() {}, end(html: string) { body = html; } };
     handler({ url: `https://blindfreind.vercel.app/api/share?id=abc&profile=${encodeURIComponent(profile)}`, headers: { host: 'blindfreind.vercel.app' } }, response);
-    expect(body).toContain('같이 애니 얘기할 친구 찾아요 · 트친소');
+    expect(body).toContain('친구를 찾습니다. · 트친소');
     expect(body).toContain('서로 채워 주는 사이면 더 좋아요');
     expect(body).toContain('#애니');
     expect(body).toContain('stem=%EC%A0%95');

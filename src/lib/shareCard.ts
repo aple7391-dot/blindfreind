@@ -61,8 +61,8 @@ export async function makeShareCard(chart: SajuChart, _character: string, format
   const myColor = ELEMENT_COLOR[elementOfStem(chart.dayMaster) || '수'] || BLUE;
   // 리서치 기준(1200px 폭): 핵심 100px+, 보조 48px+, 작은 글씨 32px+, 전체 5줄 안팎
   const S = story
-    ? { X: 90, top: 300, badge: 46, head: 120, sub: 54, tag: 50, foot: 40, brand: 36, bottom: H - 340 }
-    : { X: 96, top: 110, badge: 44, head: 124, sub: 54, tag: 50, foot: 40, brand: 36, bottom: H - 96 };
+    ? { X: 90, top: 330, badge: 48, head: 140, sub: 58, tag: 54, foot: 42, brand: 36, bottom: H - 340 }
+    : { X: 96, top: 170, badge: 48, head: 156, sub: 62, tag: 58, foot: 42, brand: 36, bottom: H - 110 };
   const maxW = W - S.X * 2;
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';

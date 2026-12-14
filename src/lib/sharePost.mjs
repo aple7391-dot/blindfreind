@@ -41,22 +41,10 @@ export function yongElement(chart) {
   return candidates.sort((a, b) => (chart.elements[a] ?? 0) - (chart.elements[b] ?? 0))[0] || GENERATING[day];
 }
 
-/** 관심사로 '찾는 친구' 한 문장. 실제 트친소 말투("같이 ○○ 하실 분", "○○ 좋아하는 사람")를 따라요. */
-const ACTION = {
-  애니: '같이 애니 얘기할', 다꾸: '같이 다꾸할', 페스티벌: '같이 페스티벌 갈', 게임: '같이 게임할', 보드게임: '같이 보드게임할',
-  러닝: '같이 뛸', 독서: '같이 책 얘기할', 여행: '같이 여행 얘기할', 아이돌: '같이 덕질할', 그림러: '같이 그림 그릴',
-};
-const ROLE = { 개발자: '개발자', 디자이너: '디자이너', 파란딱지: '파딱', 트친: '' };
-export function headlineFor(interests, language = 'ko') {
+/** 공유 이미지·글의 큰 문장. 장르로 문장을 지어내지 않고 담백하게 (12/14 사용자 결정) */
+export function headlineFor(_interests, language = 'ko') {
   const lang = languageOf(language);
-  const tags = sanitizeInterests(interests);
-  if (lang === 'en') return tags.length ? `Looking for friends into ${tags[0]}` : 'Looking for friends who just click';
-  if (lang === 'ja') return tags.length ? `${tags[0]}好きな友だち募集` : '気が合う友だち募集';
-  const first = tags.find((t) => ACTION[t] || ROLE[t]) || tags[0];
-  if (!first) return '말이 잘 통하는 친구 찾아요';
-  if (ACTION[first]) return `${ACTION[first]} 친구 찾아요`;
-  if (first in ROLE) return ROLE[first] ? `${ROLE[first]} 트친 찾아요` : '오래 갈 트친 찾아요';
-  return `같이 ${first} 얘기할 친구 찾아요`;
+  return lang === 'en' ? 'Looking for friends.' : lang === 'ja' ? '友だち募集中です。' : '친구를 찾습니다.';
 }
 /** 헤드라인 아래 보조 문장 (사주는 쉬운 말로, MBTI는 아는 태그로). 최대 2줄 */
 export function supportLines(dayMaster, mbti, language = 'ko') {
