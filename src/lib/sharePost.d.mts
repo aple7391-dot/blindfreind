@@ -15,6 +15,7 @@ export function stemFromLabel(label: unknown): string;
 export function sanitizeInterests(value: unknown): string[];
 export function shareTags(interests: unknown): string[];
 export function mbtiFits(mbti: unknown): string[];
+export function lookingItems(dayMaster: string, mbti: unknown, language?: string, maxTypes?: number): { kind: 'partner' | 'mbti' | 'any'; stem?: string; text: string }[];
 export function lookingForCopy(dayMaster: string, mbti: unknown, language?: string): { title: string; lines: string[] };
 export function xWeightedLength(text: string): number;
 export function postWeight(text: string): number;

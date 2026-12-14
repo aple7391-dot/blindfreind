@@ -59,12 +59,12 @@ describe('트친소 share post', () => {
     expect(echoed).not.toContain('secret@example.com');
     expect(echoed).not.toContain('hour');
     const post = buildSharePost({ dayMaster: pub.dayMaster, zodiac: pub.zodiac, mbti: pub.mbti, interests: pub.interests });
-    expect(post.text).toContain('저는 밤길 촛불이에요');
-    expect(post.text).toContain('정화 · ENFJ · 물병자리');
-    expect(post.text).toContain('#애니 #아이돌 #다꾸 #파란딱지 #나만의태그');
+    expect(post.text.startsWith('#트친소')).toBe(true);
+    expect(post.text).toContain('저는 밤길 촛불이에요 · 정화 · ENFJ · 물병자리');
+    expect(post.text).toContain('#애니 #아이돌 #다꾸 #파란딱지 #나만의태그 좋아하는 분');
     expect(post.text).toContain('이런 트친 찾아요');
-    expect(post.text).toContain('임수(넓은 바다)');
-    expect(post.text).toContain('ENFJ·INFJ·ESFJ·ENTJ·ENFP');
+    expect(post.text).toContain('임수(넓은 바다)랑 서로 채워주는');
+    expect(post.text).toContain('ENFJ·INFJ');
     expect(post.text).not.toMatch(/https?:\/\//);
     expect(post.text).not.toContain('1999');
     expect(post.text).not.toContain('@');
@@ -79,11 +79,10 @@ describe('트친소 share post', () => {
       mbti: 'INFP',
       interests: ['개발자', '독서', '게임', '러닝'],
     });
-    expect(post.text).toContain('저는 큰 나무예요');
-    expect(post.text).toContain('갑목 · INFP · 염소자리');
-    expect(post.text).toContain('#개발자 #독서 #게임 #러닝');
+    expect(post.text).toContain('저는 큰 나무예요 · 갑목 · INFP · 염소자리');
+    expect(post.text).toContain('#개발자 #독서 #게임 #러닝 좋아하는 분');
     expect(post.text).toContain('기토(기름진 들판)');
-    expect(post.text).toContain('INFP·ENFP·ISFP·INTP·INFJ');
+    expect(post.text).toContain('MBTI는 INFP·ENFP·ISFP처럼 결이 비슷한');
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
     expect(shareTitle('갑')).toBe('큰 나무 트친소 · 블라인드 친구 만들기');
     expect(shareBlurb({ dayMaster: '갑', zodiac: '염소자리', mbti: 'INFP', interests: ['개발자', '독서'] })).toContain('#개발자');
@@ -92,9 +91,9 @@ describe('트친소 share post', () => {
 
   it('omits tags and MBTI when the person skipped them', () => {
     const post = buildSharePost({ dayMaster: '계', zodiac: '물고기자리', mbti: '', interests: [] });
-    expect(post.text).not.toContain('#');
+    expect(post.text.match(/#/g)).toHaveLength(1);
     expect(post.text).not.toContain('MBTI는');
-    expect(post.text).toContain('무토(넓은 산)랑 서로 채워주는 친구를 찾아요');
+    expect(post.text).toContain('무토(넓은 산)랑 서로 채워주는');
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
   });
 
@@ -136,6 +135,12 @@ describe('트친소 share post', () => {
     expect(body).not.toContain('1999');
     expect(body).not.toContain('secret@example.com');
     expect(body).not.toContain('hour');
+  });
+
+  it('uses 이랑 after a final consonant and 랑 otherwise', () => {
+    expect(buildSharePost({ dayMaster: '병', zodiac: '사자자리' }).text).toContain('신금(반짝이는 보석)이랑');
+    expect(buildSharePost({ dayMaster: '계', zodiac: '물고기자리' }).text).toContain('무토(넓은 산)랑');
+    expect(buildSharePost({ dayMaster: '을', zodiac: '양자리' }).text).toContain('경금(단단한 쇠)이랑');
   });
 
   it('caps interests at the five the picker allows', () => {

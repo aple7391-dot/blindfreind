@@ -1,7 +1,7 @@
 import type { SajuChart } from '../saju/types';
 import type { Language } from './i18n';
 import { tr } from './i18n';
-import { CLASH, ELEMENT_COLOR, HANJA, HARMONY, elementOfStem, lookingForCopy, shareTags } from './sharePost.mjs';
+import { ELEMENT_COLOR, STEM_NAMES, elementOfStem, lookingItems, shareTags } from './sharePost.mjs';
 
 type Format = 'feed' | 'story';
 type PillStyle = { font: string; bg: string; fg: string; height: number; padX: number; gap: number; radius: number; maxRows?: number };
@@ -10,10 +10,10 @@ const SANS = "Pretendard, 'Pretendard Variable', sans-serif";
 const DISPLAY = `Jua, ${SANS}`;
 
 const labels = (lang: Language) => lang === 'en'
-  ? { brand: 'Blind Friend Finder', prompt: ['Find a friend who', 'gets me!'], cta: 'See how well we match ↗', day: 'Day master', zodiac: 'Zodiac', mbti: 'MBTI', harmony: 'Harmony', clash: 'Clash' }
+  ? { badge: '#LookingForFriends', title: 'Looking for', brand: 'Blind Friend Finder', cta: 'Check our match score ↗', ctaStory: 'Tap the link to check our match ↓' }
   : lang === 'ja'
-    ? { brand: 'ブラインド友だち探し', prompt: ['気の合う友だちを', '見つけたい！'], cta: '相性を見てみる ↗', day: '日主', zodiac: '星座', mbti: 'MBTI', harmony: '合', clash: '冲' }
-    : { brand: '블라인드 친구 만들기', prompt: ['나와 맞는 친구를', '찾고 싶어!'], cta: '나랑 합 몇 점인지 확인해줘 ↗', day: '일간', zodiac: '별자리', mbti: 'MBTI', harmony: '합', clash: '충' };
+    ? { badge: '#友だち募集', title: 'こんな友だちを探してます', brand: 'ブラインド友だち探し', cta: '相性スコアを見てみる ↗', ctaStory: 'リンクから相性をチェック ↓' }
+    : { badge: '#트친소', title: '이런 트친 찾아요', brand: '블라인드 친구 만들기', cta: '나랑 합 몇 점인지 확인해줘 ↗', ctaStory: '아래 링크로 나랑 합 확인해줘 ↓' };
 
 function round(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string) {
   ctx.beginPath();
@@ -33,7 +33,7 @@ function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number) {
-  const tokens = text.split(/\s+/u).flatMap((word) => {
+  const tokens = text.split(/[ \t]+/u).flatMap((word) => {
     if (!word.includes('·') || ctx.measureText(word).width <= maxWidth) return [word];
     return word.split('·').map((bit, index) => (index === 0 ? bit : `·${bit}`));
   });
@@ -101,70 +101,59 @@ function drawPills(ctx: CanvasRenderingContext2D, labelsToDraw: string[], x: num
   return y + rows.length * style.height + Math.max(0, rows.length - 1) * style.gap;
 }
 
-function drawIdentity(ctx: CanvasRenderingContext2D, chart: SajuChart, character: string, zodiac: string, mbti: string, language: Language, story: boolean, card: { x: number; y: number; w: number; h: number }) {
-  const t = labels(language);
-  const day = chart.dayMaster;
-  const base = ELEMENT_COLOR[elementOfStem(day) || '수'] || '#4C7DFF';
-  round(ctx, card.x, card.y, card.w, card.h, story ? 36 : 28, '#fff');
-  const cx = card.x + card.w / 2;
-  const orbY = card.y + (story ? 148 : 154);
-  const radius = story ? 108 : 102;
+function drawBadge(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
+  ctx.font = `400 ${size}px ${DISPLAY}`;
+  const w = ctx.measureText(text).width + size * 1.1;
+  const h = size * 1.75;
+  round(ctx, x, y, w, h, h / 2, '#3366FF');
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + size * 0.55, y + h / 2 + size * 0.04);
+  ctx.textBaseline = 'alphabetic';
+  return y + h;
+}
+
+function drawOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
   ctx.beginPath();
-  ctx.arc(cx, orbY, radius + (story ? 16 : 13), 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + r * 0.12, 0, Math.PI * 2);
   ctx.fillStyle = '#EEF3FF';
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(cx, orbY, radius, 0, Math.PI * 2);
-  ctx.fillStyle = base;
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = color;
   ctx.fill();
-  for (const ex of [cx - radius * 0.28, cx + radius * 0.28]) {
-    ctx.beginPath();
-    ctx.arc(ex, orbY - radius * 0.03, radius * 0.12, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(ex, orbY - radius * 0.03, radius * 0.06, 0, Math.PI * 2);
-    ctx.fillStyle = '#191F28';
-    ctx.fill();
+  for (const ex of [cx - r * 0.28, cx + r * 0.28]) {
+    ctx.beginPath(); ctx.arc(ex, cy - r * 0.05, r * 0.13, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(ex, cy - r * 0.05, r * 0.065, 0, Math.PI * 2); ctx.fillStyle = '#191F28'; ctx.fill();
   }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
+}
+
+/** "이런 트친 찾아요" list: colored dot + wrapped text. Returns the y under the last line. */
+function whoLines(ctx: CanvasRenderingContext2D, parts: string[], maxW: number) {
+  const full = parts.join(' · ');
+  if (ctx.measureText(full).width <= maxW || parts.length < 2) return [full];
+  return [parts.slice(0, -1).join(' · '), parts[parts.length - 1]];
+}
+
+function drawItems(ctx: CanvasRenderingContext2D, items: { kind: string; text: string }[], x: number, y: number, maxW: number, size: number, partnerColor: string) {
+  ctx.font = `700 ${size}px ${SANS}`;
   ctx.fillStyle = '#191F28';
-  ctx.font = `700 ${story ? 52 : 44}px ${DISPLAY}`;
-  ctx.fillText(tr(character, language), cx, orbY + radius + (story ? 62 : 65));
-  const positive = HARMONY[day];
-  const negative = CLASH[day];
-  const chips = [`${t.harmony} ${HANJA[day] || ''}${positive ? HANJA[positive] : ''}`, `${t.clash} ${HANJA[day] || ''}${negative ? HANJA[negative] : ''}`];
-  const tagY = orbY + radius + (story ? 96 : 102);
-  const tagFont = story ? 24 : 21;
-  const tagH = story ? 44 : 40;
-  ctx.font = `600 ${tagFont}px ${SANS}`;
-  const widths = chips.map((chip) => ctx.measureText(chip).width + (story ? 48 : 42));
-  const total = widths[0] + widths[1] + 14;
-  let tx = cx - total / 2;
-  chips.forEach((chip, index) => {
-    const w = widths[index];
-    round(ctx, tx, tagY, w, tagH, 24, '#E5E8EB');
-    ctx.fillStyle = '#4E5968';
-    ctx.textAlign = 'center';
-    ctx.fillText(chip, tx + w / 2, tagY + (story ? 29 : 27));
-    tx += w + 14;
-  });
-  const facts = [`${t.day} · ${HANJA[day] || '—'}`, `${t.zodiac} · ${zodiac || '—'}`, `${t.mbti} · ${mbti || '—'}`];
-  const factY = tagY + (story ? 62 : 70);
-  const gap = story ? 14 : 8;
-  const factH = story ? 72 : 74;
-  const factW = (card.w - (story ? 80 : 40) - gap * 2) / 3;
-  const factX = card.x + (card.w - factW * 3 - gap * 2) / 2;
-  facts.forEach((fact, index) => {
-    const x = factX + index * (factW + gap);
-    round(ctx, x, factY, factW, factH, story ? 18 : 14, '#F2F4F6');
-    ctx.fillStyle = '#4E5968';
-    ctx.font = `600 ${story ? 22 : 17}px ${SANS}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(fact, x + factW / 2, factY + (story ? 46 : 46));
-  });
-  return factY + factH;
+  ctx.textAlign = 'left';
+  const lineH = Math.round(size * 1.4);
+  const dot = Math.round(size * 0.3);
+  let cy = y;
+  for (const item of items) {
+    const lines = wrapText(ctx, item.text, maxW - dot * 3, 2);
+    ctx.beginPath();
+    ctx.arc(x + dot / 2, cy + lineH / 2 - size * 0.06, dot / 2, 0, Math.PI * 2);
+    ctx.fillStyle = item.kind === 'partner' ? partnerColor : '#3366FF';
+    ctx.fill();
+    ctx.fillStyle = '#191F28';
+    lines.forEach((line, i) => ctx.fillText(line, x + dot * 3, cy + lineH * (i + 1) - lineH * 0.28));
+    cy += lines.length * lineH + Math.round(size * 0.45);
+  }
+  return cy;
 }
 
 export async function makeShareCard(chart: SajuChart, character: string, format: Format = 'feed', _handle = '', zodiac = '', mbti = '', language: Language = 'ko', interests: string[] = []): Promise<File> {
@@ -174,87 +163,82 @@ export async function makeShareCard(chart: SajuChart, character: string, format:
   canvas.height = story ? 1920 : 630;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('공유 카드를 만들 수 없어요.');
+  if (document.fonts?.ready) await document.fonts.ready;
   const t = labels(language);
-  const looking = lookingForCopy(chart.dayMaster, mbti, language);
+  const day = chart.dayMaster;
+  const myColor = ELEMENT_COLOR[elementOfStem(day) || '수'] || '#4C7DFF';
+  const items = lookingItems(day, mbti, language);
+  const partnerStem = items.find((item) => item.kind === 'partner')?.stem || '';
+  const partnerEl = elementOfStem(partnerStem);
+  const partnerColor = partnerEl === '금' ? '#8B95A1' : ELEMENT_COLOR[partnerEl || ''] || '#3366FF';
   const tags = shareTags(interests);
-  const pillStyle: PillStyle = { font: `600 ${story ? 26 : 18}px ${SANS}`, bg: story ? '#F2F4F6' : '#FFFFFF', fg: '#4E5968', height: story ? 52 : 40, padX: story ? 18 : 14, gap: 8, radius: 999, maxRows: 2 };
+  const who = [STEM_NAMES[day] || '', mbti, zodiac].filter(Boolean);
   ctx.fillStyle = '#EEF3FF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.textBaseline = 'alphabetic';
 
   if (story) {
-    const top = 120;
+    // Instagram keeps ~250px top and ~340px bottom for its own UI.
+    const X = 80, W = 920;
+    let y = drawBadge(ctx, t.badge, X, 290, 50);
+    // me
+    const cardY = y + 44, cardH = 300;
+    round(ctx, X, cardY, W, cardH, 40, '#fff');
+    drawOrb(ctx, X + 160, cardY + cardH / 2, 100, myColor);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#191F28';
-    ctx.font = `700 44px ${DISPLAY}`;
-    ctx.fillText(t.brand, 72, 150 + top);
-    ctx.font = `700 52px ${SANS}`;
-    ctx.fillText(t.prompt[0], 72, 250 + top);
-    ctx.fillText(t.prompt[1], 72, 318 + top);
-    const card = { x: 72, y: 390 + top, w: 936, h: 560 };
-    drawIdentity(ctx, chart, character, zodiac, mbti, language, true, card);
-    ctx.font = `600 30px ${SANS}`;
-    const body = looking.lines.flatMap((line) => wrapText(ctx, line, 824, 3));
-    const panelH = 64 + 52 + body.length * 46 + (tags.length ? 28 + pillStyle.height : 0) + 44;
-    const panel = { x: 72, y: 990 + top, w: 936, h: panelH };
-    round(ctx, panel.x, panel.y, panel.w, panel.h, 36, '#fff');
-    let y = panel.y + 64;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#3366FF';
-    ctx.font = `700 32px ${SANS}`;
-    ctx.fillText(looking.title, panel.x + 56, y);
-    y += 52;
+    ctx.font = `400 72px ${DISPLAY}`;
+    ctx.fillText(tr(character, language), X + 310, cardY + 132);
+    ctx.fillStyle = '#4E5968';
+    ctx.font = `600 36px ${SANS}`;
+    whoLines(ctx, who, W - 350).forEach((line, i) => ctx.fillText(line, X + 310, cardY + 196 + i * 48));
+    // who I'm looking for
+    y = cardY + cardH + 150;
     ctx.fillStyle = '#191F28';
-    ctx.font = `600 30px ${SANS}`;
-    for (const part of body) {
-      ctx.fillText(part, panel.x + 56, y);
-      y += 46;
+    ctx.font = `800 96px ${SANS}`;
+    ctx.fillText(t.title, X, y);
+    y = drawItems(ctx, items, X, y + 56, W, 50, partnerColor);
+    if (tags.length) {
+      ctx.fillStyle = '#4E5968';
+      ctx.font = `700 34px ${SANS}`;
+      ctx.font = `700 38px ${SANS}`;
+      ctx.fillText(language === 'ko' ? '이런 걸 좋아하면 더 반가워요' : language === 'ja' ? 'こんなのが好きならもっと嬉しい' : 'Bonus if you like', X, y + 56);
+      drawPills(ctx, tags, X, y + 92, W, { font: `700 44px ${SANS}`, bg: '#fff', fg: '#191F28', height: 96, padX: 34, gap: 16, radius: 999, maxRows: 2 }, 'left');
     }
-    if (tags.length) drawPills(ctx, tags, panel.x + 56, y + 12, panel.w - 112, pillStyle, 'left');
-    const ctaY = panel.y + panel.h + 36;
-    round(ctx, 72, ctaY, 936, 112, 28, '#fff');
-    ctx.fillStyle = '#3366FF';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 32px ${SANS}`;
-    ctx.fillText(t.cta, 540, ctaY + 56);
-    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#3366FF';
+    ctx.font = `700 44px ${SANS}`;
+    ctx.fillText(t.ctaStory, 540, 1500);
+    ctx.fillStyle = '#6B7684';
+    ctx.font = `400 34px ${DISPLAY}`;
+    ctx.fillText(t.brand, 540, 1556);
   } else {
-    const card = { x: 650, y: 42, w: 500, h: 546 };
-    const left = 64;
-    const maxW = 540;
+    const L = 64, LW = 660;
+    drawBadge(ctx, t.badge, L, 52, 30);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#191F28';
-    ctx.font = `700 36px ${DISPLAY}`;
-    ctx.fillText(t.brand, left, 64);
-    ctx.font = `700 42px ${SANS}`;
-    ctx.fillText(t.prompt[0], left, 140);
-    ctx.fillText(t.prompt[1], left, 192);
+    ctx.font = `800 60px ${SANS}`;
+    ctx.fillText(t.title, L, 186);
+    let y = drawItems(ctx, items, L, 222, LW, 33, partnerColor);
+    if (tags.length) y = drawPills(ctx, tags, L, y + 14, LW, { font: `700 27px ${SANS}`, bg: '#fff', fg: '#191F28', height: 56, padX: 22, gap: 10, radius: 999, maxRows: 2 }, 'left');
     ctx.fillStyle = '#3366FF';
-    ctx.font = `700 22px ${SANS}`;
-    ctx.fillText(looking.title, left, 248);
-    ctx.fillStyle = '#191F28';
-    ctx.font = `600 22px ${SANS}`;
-    let y = 284;
-    let drawn = 0;
-    for (const line of looking.lines) {
-      for (const part of wrapText(ctx, line, maxW, 4 - drawn)) {
-        ctx.fillText(part, left, y);
-        y += 32;
-        drawn += 1;
-        if (drawn >= 4) break;
-      }
-      if (drawn >= 4) break;
-    }
-    if (tags.length) drawPills(ctx, tags, left, y + 10, maxW, pillStyle, 'left');
-    round(ctx, left, 512, maxW, 72, 18, '#fff');
-    ctx.fillStyle = '#3366FF';
+    ctx.font = `700 26px ${SANS}`;
+    ctx.fillText(t.cta, L, 578);
+    // me
+    const C = { x: 780, y: 52, w: 356, h: 526 };
+    round(ctx, C.x, C.y, C.w, C.h, 32, '#fff');
+    const cx = C.x + C.w / 2;
+    drawOrb(ctx, cx, C.y + 150, 92, myColor);
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 22px ${SANS}`;
-    ctx.fillText(t.cta, left + maxW / 2, 512 + 37);
-    ctx.textBaseline = 'alphabetic';
-    drawIdentity(ctx, chart, character, zodiac, mbti, language, false, card);
+    ctx.fillStyle = '#191F28';
+    ctx.font = `400 46px ${DISPLAY}`;
+    ctx.fillText(tr(character, language), cx, C.y + 324);
+    ctx.fillStyle = '#4E5968';
+    ctx.font = `600 22px ${SANS}`;
+    whoLines(ctx, who, C.w - 48).forEach((line, i) => ctx.fillText(line, cx, C.y + 372 + i * 32));
+    ctx.fillStyle = '#8B95A1';
+    ctx.font = `400 24px ${DISPLAY}`;
+    ctx.fillText(t.brand, cx, C.y + C.h - 36);
   }
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));

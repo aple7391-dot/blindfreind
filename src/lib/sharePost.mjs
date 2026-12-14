@@ -135,33 +135,42 @@ function hasBatchim(word) {
   return (code - 0xac00) % 28 !== 0;
 }
 
-function lookingLines(language, phrase, fits, variant) {
+function josa(word, withBatchim, without) {
+  return hasBatchim(word) ? withBatchim : without;
+}
+
+/**
+ * "이런 트친 찾아요" items, written as the kind of person wanted (not as my own traits).
+ * partner: 천간합 짝 · mbti: up to 3 types with ≥3 shared letters (mine first).
+ */
+export function lookingItems(dayMaster, mbti, language = 'ko', maxTypes = 3) {
+  const lang = languageOf(language);
+  const stem = STEMS.includes(dayMaster) ? dayMaster : '';
+  const partner = HARMONY[stem];
+  const fits = mbtiFits(mbti).slice(0, maxTypes);
   const list = fits.join('·');
-  if (language === 'en') {
-    if (!phrase && !fits.length) return ['Someone easy to be around'];
-    if (!fits.length) return [`${phrase}, someone who complements me`];
-    if (variant === 'short') return [`${phrase} · MBTI ${list}`];
-    if (variant === 'mid') return [`${phrase} complements me`, `MBTI ${list}`];
-    return [`${phrase} complements me`, `Similar MBTI: ${list}`];
+  const items = [];
+  if (lang === 'en') {
+    if (partner) items.push({ kind: 'partner', stem: partner, text: `${EN_STEM[partner]} (${EN_CHARACTER[partner]}), someone who fills my gaps` });
+    if (fits.length) items.push({ kind: 'mbti', text: `A similar MBTI, like ${list}` });
+    if (!items.length) items.push({ kind: 'any', text: 'Someone easy to be around' });
+    return items;
   }
-  if (language === 'ja') {
-    if (!phrase && !fits.length) return ['気が合いそうな友だちを探しています'];
-    if (!fits.length) return [`${phrase}と補い合える人がいいです`];
-    if (variant === 'short') return [`${phrase} · MBTI ${list}`];
-    if (variant === 'mid') return [`${phrase}と補い合える人`, `MBTI ${list}`];
-    return [`${phrase}と補い合える人がいいです`, `MBTIは${list}だと気が合いそう`];
+  if (lang === 'ja') {
+    if (partner) items.push({ kind: 'partner', stem: partner, text: `${JA_STEM[partner]}（${JA_CHARACTER[partner]}）と補い合える人` });
+    if (fits.length) items.push({ kind: 'mbti', text: `MBTIは${list}みたいに近い人` });
+    if (!items.length) items.push({ kind: 'any', text: '気が合いそうな人' });
+    return items;
   }
-  if (!phrase && !fits.length) return ['서로 잘 맞는 친구를 찾아요'];
-  if (!fits.length) return [`${phrase}랑 서로 채워주는 친구를 찾아요`];
-  if (variant === 'short') return [`${phrase} · MBTI ${list}`];
-  if (variant === 'mid') return [`${phrase}랑 서로 채워주는 사이`, `MBTI ${list}`];
-  return [`${phrase}랑 서로 채워주는 사이면 좋겠어요`, `MBTI는 ${list}예요`, '결이 비슷하면 더 좋아요'];
+  if (partner) items.push({ kind: 'partner', stem: partner, text: `${STEM_NAMES[partner]}(${CHARACTER_NAMES[partner]})${josa(STEM_NAMES[partner], '이랑', '랑')} 서로 채워주는\u00a0분` });
+  if (fits.length) items.push({ kind: 'mbti', text: `MBTI는 ${list}처럼 결이 비슷한\u00a0분` });
+  if (!items.length) items.push({ kind: 'any', text: '서로 잘 맞는 분' });
+  return items;
 }
 
 export function lookingForCopy(dayMaster, mbti, language = 'ko') {
   const lang = languageOf(language);
-  const stem = STEMS.includes(dayMaster) ? dayMaster : '';
-  return { title: TITLES[lang], lines: lookingLines(lang, partnerPhrase(stem, lang), mbtiFits(mbti), 'full') };
+  return { title: TITLES[lang], lines: lookingItems(dayMaster, mbti, lang).map((item) => item.text) };
 }
 
 /** X counts most Hangul as 2, ASCII as 1, and a wrapped link as 23. Ranges match twitter-text v3. */
@@ -179,20 +188,21 @@ export function postWeight(text) {
   return xWeightedLength(text) + 1 + LINK_WEIGHT;
 }
 
-function compose({ language, dayMaster, zodiac, mbti, tags, fits, variant }) {
-  const header = language === 'en' ? 'Looking for friends' : language === 'ja' ? '友だち募集' : '트친소';
-  const lines = [header, ''];
+function compose({ language, dayMaster, zodiac, mbti, tags, maxTypes, withCta, withMe }) {
+  const lines = [language === 'en' ? '#LookingForFriends' : language === 'ja' ? '#友だち募集' : '#트친소'];
   const character = characterName(dayMaster, language);
-  if (character) {
-    if (language === 'en') lines.push(`I'm ${character}`);
-    else if (language === 'ja') lines.push(`${character}です`);
-    else lines.push(`저는 ${character}${hasBatchim(character) ? '이에요' : '예요'}`);
-  }
   const who = [stemLabel(dayMaster, language), mbti, zodiacLabel(zodiac, language)].filter(Boolean);
-  if (who.length) lines.push(who.join(' · '));
-  if (tags.length) lines.push(tags.join(' '));
+  if (character || who.length) {
+    const me = language === 'en' ? `I'm ${character}` : language === 'ja' ? `${character}です` : `저는 ${character}${hasBatchim(character) ? '이에요' : '예요'}`;
+    lines.push(character && withMe ? [me, ...who].join(' · ') : who.join(' · ') || me);
+  }
   lines.push('', TITLES[language]);
-  for (const line of lookingLines(language, partnerPhrase(dayMaster, language), fits, variant)) lines.push(line);
+  for (const item of lookingItems(dayMaster, mbti, language, maxTypes)) lines.push(`· ${item.text}`);
+  if (tags.length) {
+    const like = language === 'en' ? `· Into ${tags.join(' ')}` : language === 'ja' ? `· ${tags.join(' ')}が好きな人` : `· ${tags.join(' ')} 좋아하는 분`;
+    lines.push(like);
+  }
+  if (withCta) lines.push('', language === 'en' ? 'Check our match score ↓' : language === 'ja' ? '相性スコアはこちら ↓' : '나랑 합 몇 점인지 확인해줘 ↓');
   return lines.join('\n');
 }
 
@@ -207,29 +217,21 @@ export function buildSharePost(input = {}) {
   const dayMaster = STEMS.includes(input.dayMaster) ? input.dayMaster : stemFromLabel(input.dayMaster || '');
   const zodiac = input.zodiac;
   const mbti = normalizeMbti(input.mbti);
-  let tags = shareTags(input.interests);
-  let fits = mbtiFits(mbti);
-  const variants = ['full', 'mid', 'short'];
-  let variantIndex = 0;
+  const opts = { language, dayMaster, zodiac, mbti, tags: shareTags(input.interests), maxTypes: 3, withCta: true, withMe: true };
   const budget = POST_LIMIT - 1 - LINK_WEIGHT;
-  const render = () => compose({ language, dayMaster, zodiac, mbti, tags, fits, variant: variants[variantIndex] });
-  let text = render();
-  while (xWeightedLength(text) > budget && fits.length > 1) {
-    fits = fits.slice(0, -1);
-    text = render();
+  let text = compose(opts);
+  // Shorten in the order a reader misses least: extra MBTI types, CTA, intro, then trailing tags.
+  const steps = [() => { opts.maxTypes = 2; }, () => { opts.withCta = false; }, () => { opts.withMe = false; }];
+  for (const step of steps) {
+    if (xWeightedLength(text) <= budget) break;
+    step();
+    text = compose(opts);
   }
-  while (xWeightedLength(text) > budget && variantIndex < variants.length - 1) {
-    variantIndex += 1;
-    text = render();
+  while (xWeightedLength(text) > budget && opts.tags.length > 0) {
+    opts.tags = opts.tags.slice(0, -1);
+    text = compose(opts);
   }
-  while (xWeightedLength(text) > budget && tags.length > 0) {
-    tags = tags.slice(0, -1);
-    text = render();
-  }
-  while (xWeightedLength(text) > budget && fits.length > 0) {
-    fits = fits.slice(0, -1);
-    text = render();
-  }
+  if (xWeightedLength(text) > budget) { opts.maxTypes = 0; text = compose(opts); }
   if (xWeightedLength(text) > budget) text = hardTrim(text, budget);
   return { text, textWeighted: xWeightedLength(text), weighted: postWeight(text) };
 }
@@ -252,7 +254,8 @@ export function shareBlurb(input = {}) {
   if (character) parts.push(`${character} 트친소`);
   if (who) parts.push(who);
   if (tags.length) parts.push(tags.join(' '));
-  parts.push(phrase ? `${phrase}랑 서로 채워주는 트친을 찾아요` : '서로 잘 맞는 트친을 찾아요');
+  const partner = HARMONY[dayMaster];
+  parts.push(phrase ? `${phrase}${josa(STEM_NAMES[partner], '이랑', '랑')} 서로 채워주는 트친을 찾아요` : '서로 잘 맞는 트친을 찾아요');
   return clip(parts.join(' · '), 170);
 }
 

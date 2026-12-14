@@ -2,12 +2,10 @@ import { ImageResponse } from '@vercel/og';
 import React from 'react';
 import {
   CHARACTER_NAMES,
-  CLASH,
   ELEMENT_COLOR,
-  HANJA,
-  HARMONY,
   elementOfStem,
-  lookingForCopy,
+  STEM_NAMES,
+  lookingItems,
   normalizeMbti,
   sanitizeInterests,
   shareTags,
@@ -58,34 +56,29 @@ export function shareCardElement({ dayMaster, zodiac, mbti, interests }) {
   const type = normalizeMbti(mbti);
   const sign = typeof zodiac === 'string' ? zodiac.replace(/[<>]/g, '').trim().slice(0, 12) : '';
   const tags = shareTags(interests);
-  const looking = lookingForCopy(stem, type, 'ko');
+  const items = lookingItems(stem, type, 'ko');
   const color = ELEMENT_COLOR[elementOfStem(stem) || '수'] || '#4C7DFF';
+  const partnerEl = elementOfStem(items.find((item) => item.kind === 'partner')?.stem || '');
+  const partnerColor = partnerEl === '금' ? '#8B95A1' : ELEMENT_COLOR[partnerEl] || '#3366FF';
   const name = CHARACTER_NAMES[stem] || '친구';
-  const partner = HARMONY[stem];
-  const clash = CLASH[stem];
-  const mark = HANJA[stem] || '';
-  const chips = [`합 ${mark}${partner ? HANJA[partner] : ''}`, `충 ${mark}${clash ? HANJA[clash] : ''}`];
-  const facts = [`일간 · ${mark || '—'}`, `별자리 · ${sign || '—'}`, `MBTI · ${type || '—'}`];
-  return h('div', { style: { width: 1200, height: 630, display: 'flex', background: '#EEF3FF', padding: '42px 48px 42px 64px', color: '#191F28' } },
-    h('div', { style: { width: 548, height: 546, display: 'flex', flexDirection: 'column', paddingRight: 28 } },
-      h('div', { style: { fontFamily: 'Jua', fontSize: 40, fontWeight: 400, lineHeight: 1 } }, '블라인드 친구 만들기'),
-      h('div', { style: { display: 'flex', flexDirection: 'column', marginTop: 36, fontFamily: 'Pretendard', fontSize: 44, fontWeight: 700, lineHeight: 1.25, letterSpacing: -1 } },
-        h('div', null, '나와 맞는 친구를'),
-        h('div', null, '찾고 싶어!')),
-      h('div', { style: { marginTop: 28, fontFamily: 'Pretendard', fontSize: 22, fontWeight: 700, color: '#3366FF' } }, looking.title),
-      h('div', { style: { display: 'flex', flexDirection: 'column', marginTop: 12, width: 520, fontFamily: 'Pretendard', fontSize: 22, fontWeight: 600, lineHeight: 1.45 } },
-        ...looking.lines.map((line, index) => h('div', { key: index, style: { display: 'flex', width: 520 } }, line))),
-      tags.length
-        ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 16, width: 520 } }, ...tags.map((tag) => pill(tag, '#FFFFFF', '#4E5968', 18)))
-        : null,
-      h('div', { style: { marginTop: 'auto', height: 68, borderRadius: 18, background: '#fff', color: '#3366FF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Pretendard', fontSize: 22, fontWeight: 700 } }, '나랑 합 몇 점인지 확인해줘 ↗')),
-    h('div', { style: { width: 500, height: 546, borderRadius: 28, background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 36 } },
-      h('div', { style: { width: 230, height: 230, borderRadius: 115, background: '#EEF3FF', display: 'flex', alignItems: 'center', justifyContent: 'center' } },
-        h('div', { style: { width: 204, height: 204, borderRadius: 102, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 22 } }, eye(), eye())),
-      h('div', { style: { marginTop: 18, fontFamily: 'Jua', fontSize: 44, fontWeight: 400, lineHeight: 1 } }, name),
-      h('div', { style: { display: 'flex', gap: 10, marginTop: 16 } }, ...chips.map((chip) => pill(chip, '#E5E8EB', '#4E5968', 21))),
-      h('div', { style: { display: 'flex', gap: 8, marginTop: 18, width: 460 } },
-        ...facts.map((fact) => h('div', { key: fact, style: { flex: 1, height: 74, borderRadius: 14, background: '#F2F4F6', color: '#4E5968', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Pretendard', fontSize: 17, fontWeight: 600 } }, fact)))));
+  const who = [STEM_NAMES[stem] || '', type, sign].filter(Boolean).join(' · ');
+  const eyeBig = () => h('div', { style: { width: 48, height: 48, borderRadius: 24, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { style: { width: 24, height: 24, borderRadius: 12, background: '#191F28' } }));
+  return h('div', { style: { width: 1200, height: 630, display: 'flex', background: '#EEF3FF', padding: '52px 64px', color: '#191F28', fontFamily: 'Pretendard' } },
+    h('div', { style: { width: 680, height: 526, display: 'flex', flexDirection: 'column', paddingRight: 36 } },
+      h('div', { style: { display: 'flex' } }, h('div', { style: { display: 'flex', padding: '10px 18px', borderRadius: 999, background: '#3366FF', color: '#fff', fontFamily: 'Jua', fontSize: 30, lineHeight: 1 } }, '#트친소')),
+      h('div', { style: { marginTop: 26, fontSize: 60, fontWeight: 700, letterSpacing: -1.5, lineHeight: 1.1 } }, '이런 트친 찾아요'),
+      h('div', { style: { display: 'flex', flexDirection: 'column', marginTop: 24, gap: 14 } },
+        ...items.map((item, index) => h('div', { key: index, style: { display: 'flex', alignItems: 'center', gap: 18, fontSize: 32, fontWeight: 700, lineHeight: 1.3 } },
+          h('div', { style: { width: 12, height: 12, borderRadius: 6, background: item.kind === 'partner' ? partnerColor : '#3366FF', flexShrink: 0 } }),
+          h('div', { style: { display: 'flex' } }, item.text)))),
+      tags.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 24 } }, ...tags.map((tag) => pill(tag, '#FFFFFF', '#191F28', 26))) : null,
+      h('div', { style: { marginTop: 'auto', fontSize: 26, fontWeight: 700, color: '#3366FF' } }, '나랑 합 몇 점인지 확인해줘 ↗')),
+    h('div', { style: { width: 356, height: 526, borderRadius: 32, background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 46 } },
+      h('div', { style: { width: 206, height: 206, borderRadius: 103, background: '#EEF3FF', display: 'flex', alignItems: 'center', justifyContent: 'center' } },
+        h('div', { style: { width: 184, height: 184, borderRadius: 92, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28 } }, eyeBig(), eyeBig())),
+      h('div', { style: { marginTop: 24, fontFamily: 'Jua', fontSize: 46, lineHeight: 1 } }, name),
+      h('div', { style: { marginTop: 16, fontSize: 22, fontWeight: 600, color: '#4E5968' } }, who),
+      h('div', { style: { marginTop: 'auto', marginBottom: 30, fontFamily: 'Jua', fontSize: 24, color: '#8B95A1' } }, '블라인드 친구 만들기')));
 }
 
 export async function renderSharePng(props) {
