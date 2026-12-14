@@ -1,0 +1,31 @@
+export const STEMS: string[];
+export const HARMONY: Record<string, string>;
+export const CLASH: Record<string, string>;
+export const HANJA: Record<string, string>;
+export const ELEMENTS: Record<string, string>;
+export const ELEMENT_COLOR: Record<string, string>;
+export const STEM_NAMES: Record<string, string>;
+export const CHARACTER_NAMES: Record<string, string>;
+export const POST_LIMIT: number;
+export const LINK_WEIGHT: number;
+
+export function elementOfStem(stem: string): string;
+export function normalizeMbti(value: unknown): string;
+export function stemFromLabel(label: unknown): string;
+export function sanitizeInterests(value: unknown): string[];
+export function shareTags(interests: unknown): string[];
+export function mbtiFits(mbti: unknown): string[];
+export function lookingForCopy(dayMaster: string, mbti: unknown, language?: string): { title: string; lines: string[] };
+export function xWeightedLength(text: string): number;
+export function postWeight(text: string): number;
+export function buildSharePost(input?: {
+  dayMaster?: string;
+  zodiac?: string;
+  mbti?: string;
+  interests?: unknown;
+  language?: string;
+}): { text: string; textWeighted: number; weighted: number };
+export function shareTitle(dayMaster: string): string;
+export function shareBlurb(input?: { dayMaster?: string; zodiac?: string; mbti?: string; interests?: unknown }): string;
+export function readPublicProfile(raw: string | null | undefined): { dayMaster: string; mbti: string; zodiac: string; interests: string[] };
+export function publicProfileJson(raw: string | null | undefined): string;

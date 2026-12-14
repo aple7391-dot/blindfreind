@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { initAnalytics, scoreBand, setResultProps, stopAnalytics, track } from './lib/analytics';
 import { Lunar, Solar } from 'lunar-javascript';
 import { makeShareCard } from './lib/shareCard';
+import { CHARACTER_NAMES as characterNames, CLASH as stemClash, HANJA as stemHanja, HARMONY as combine, STEM_NAMES as stemNames, buildSharePost } from './lib/sharePost.mjs';
 import { backendConfigured, supabase } from './lib/supabase';
 import { calculateSaju } from './saju';
 import type { BirthInput, Element, SajuChart } from './saju/types';
@@ -15,9 +16,7 @@ const purposes=['친구','연애상담 메이트','덕질 메이트','랜덤 인
 
 const stems=['갑','을','병','정','무','기','경','신','임','계'];
 const branches=['자','축','인','묘','진','사','오','미','신','유','술','해'];
-const stemHanja:Record<string,string>={갑:'甲',을:'乙',병:'丙',정:'丁',무:'戊',기:'己',경:'庚',신:'辛',임:'壬',계:'癸'};
 const branchHanja:Record<string,string>={자:'子',축:'丑',인:'寅',묘:'卯',진:'辰',사:'巳',오:'午',미:'未',신:'申',유:'酉',술:'戌',해:'亥'};
-const stemNames:Record<string,string>={갑:'갑목',을:'을목',병:'병화',정:'정화',무:'무토',기:'기토',경:'경금',신:'신금',임:'임수',계:'계수'};
 const stemElements:Record<string,Element>={갑:'목',을:'목',병:'화',정:'화',무:'토',기:'토',경:'금',신:'금',임:'수',계:'수'};
 const branchElements:Record<string,Element>={인:'목',묘:'목',사:'화',오:'화',진:'토',술:'토',축:'토',미:'토',신:'금',유:'금',해:'수',자:'수'};
 const colors:Record<Element,string>={목:'#34C77B',화:'#FF6B4A',토:'#FFC93C',금:'#C3C8D2',수:'#4C7DFF'};
@@ -25,9 +24,6 @@ const colors:Record<Element,string>={목:'#34C77B',화:'#FF6B4A',토:'#FFC93C',�
 const elementOrder:Element[]=['목','화','토','금','수'];
 const zodiacNames=['염소자리','물병자리','물고기자리','양자리','황소자리','쌍둥이자리','게자리','사자자리','처녀자리','천칭자리','전갈자리','사수자리'];
 const zodiacEnds=[19,18,20,19,20,21,22,22,22,23,22,21];
-const characterNames:Record<string,string>={갑:'큰 나무',을:'풀잎',병:'한여름 태양',정:'밤길 촛불',무:'넓은 산',기:'기름진 들판',경:'단단한 쇠',신:'반짝이는 보석',임:'넓은 바다',계:'봄비'};
-const combine:Record<string,string>={갑:'기',기:'갑',을:'경',경:'을',병:'신',신:'병',정:'임',임:'정',무:'계',계:'무'};
-const stemClash:Record<string,string>={갑:'경',경:'갑',을:'신',신:'을',병:'임',임:'병',정:'계',계:'정'};
 const triads=[['신','자','진'],['해','묘','미'],['인','오','술'],['사','유','축']];
 const sixPairs:Record<string,string>={자:'축',축:'자',인:'해',해:'인',묘:'술',술:'묘',진:'유',유:'진',사:'신',신:'사',오:'미',미:'오'};
 const branchClash:Record<string,string>={자:'오',오:'자',축:'미',미:'축',인:'신',신:'인',묘:'유',유:'묘',진:'술',술:'진',사:'해',해:'사'};
@@ -229,12 +225,14 @@ function App(){
   }
   async function share(kind:'x'|'instagram'){
     if(!chart||!profileId)return;setError('');track('공유 채널 선택',{'채널':kind==='x'?'X':'인스타 스토리'});
-    const url=shareUrl({chart,gender,mbti,zodiac,interests},profileId);const text='나와 맞는 친구를 찾고 싶어!';
+    const url=shareUrl({chart,gender,mbti,zodiac,interests},profileId);
+    const post=buildSharePost({dayMaster:chart.dayMaster,zodiac,mbti,interests,language});
     try{
-      const file=await makeShareCard(chart,characterNames[chart.dayMaster]||'',kind==='instagram'?'story':'feed','',zodiac,mbti,language);
-      if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share(kind==='instagram'?{files:[file]}:{files:[file],text:`${text}\n${url}`});
+      const file=await makeShareCard(chart,characterNames[chart.dayMaster]||'',kind==='instagram'?'story':'feed','',zodiac,mbti,language,interests);
+      const payload=kind==='instagram'?{files:[file]}:{files:[file],text:post.text,url};
+      if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share(payload);
       else if(kind==='instagram'){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();window.open('https://www.instagram.com/','_blank','noopener');}
-      else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
+      else window.open(`https://x.com/intent/post?text=${encodeURIComponent(post.text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
       setShareSheet(false);go('after-share');track('랜덤 연결 제안 보기');
     }catch(e){if(!(e instanceof Error&&e.name==='AbortError'))setError('공유를 완료하지 못했어요. 다시 시도해 주세요.');}
   }
