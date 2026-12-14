@@ -1,7 +1,6 @@
 import type { SajuChart } from '../saju/types';
 import type { Language } from './i18n';
-import { tr } from './i18n';
-import { ELEMENT_COLOR, STEM_NAMES, elementOfStem, friendList, shareTags } from './sharePost.mjs';
+import { ELEMENT_COLOR, elementOfStem, headlineFor, shareTags, supportLines } from './sharePost.mjs';
 
 type Format = 'feed' | 'story';
 
@@ -9,12 +8,27 @@ const SANS = "Pretendard, 'Pretendard Variable', sans-serif";
 const DISPLAY = `Jua, ${SANS}`;
 
 const labels = (lang: Language) => lang === 'en'
-  ? { badge: '#LookingForFriends', title: 'Friends wanted', me: 'Me', likes: 'into', hint: 'Not sure which friend you are? 10 sec at the link', brand: 'Blind Friend Finder' }
+  ? { badge: '#LookingForFriends', hint: 'See if we match', brand: 'Blind Friend Finder' }
   : lang === 'ja'
-    ? { badge: '#友だち募集', title: '友だち募集', me: 'わたし', likes: 'が好きな友だち', hint: '自分がどれか気になったらリンクで10秒', brand: 'ブラインド友だち探し' }
-    : { badge: '#트친소', title: '친구 찾아요', me: '저는', likes: '좋아하는 친구', hint: '내가 무슨 친구인지는 링크에서 10초', brand: '블라인드 친구 만들기' };
-const INK = '#191F28', SUB = '#6B7684', BLUE = '#3366FF', PAPER = '#FFFDF8';
-const dotColor = (el?: string) => (el === '금' ? '#8B95A1' : (el && ELEMENT_COLOR[el]) || BLUE);
+    ? { badge: '#友だち募集', hint: '相性はリンクで', brand: 'ブラインド友だち探し' }
+    : { badge: '#트친소', hint: '나랑 맞는지는 링크에서', brand: '블라인드 친구 만들기' };
+const INK = '#191F28', SUB = '#4E5968', MUTE = '#8B95A1', BLUE = '#3366FF', PAPER = '#FFFDF8', TINT = '#EEF3FF';
+
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = color; ctx.fill();
+}
+/** 한국어는 공백 기준으로 줄바꿈 (단어 중간에서 끊지 않음) */
+function wrapWords(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
+  const words = text.split(' ');
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && ctx.measureText(next).width > maxW) { lines.push(cur); cur = w; } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
 
 function drawOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
   ctx.beginPath();
@@ -32,107 +46,68 @@ function drawOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
 }
 
 /** "이런 트친 찾아요" list: colored dot + wrapped text. Returns the y under the last line. */
-type Run = { text: string; color: string };
-/** Wrap colored runs (split on spaces) into lines no wider than maxW. */
-function wrapRuns(ctx: CanvasRenderingContext2D, runs: Run[], maxW: number) {
-  const words = runs.flatMap((run) => run.text.split(' ').filter(Boolean).map((text) => ({ text, color: run.color })));
-  const lines: Run[][] = [];
-  let line: Run[] = [];
-  let width = 0;
-  const space = ctx.measureText(' ').width;
-  for (const word of words) {
-    const w = ctx.measureText(word.text).width;
-    if (line.length && width + space + w > maxW) { lines.push(line); line = []; width = 0; }
-    width += (line.length ? space : 0) + w;
-    line.push(word);
-  }
-  if (line.length) lines.push(line);
-  return lines;
-}
-function drawRuns(ctx: CanvasRenderingContext2D, line: Run[], x: number, y: number) {
-  const space = ctx.measureText(' ').width;
-  let cx = x;
-  for (const word of line) {
-    ctx.fillStyle = word.color;
-    ctx.fillText(word.text, cx, y);
-    cx += ctx.measureText(word.text).width + space;
-  }
-}
-
-export async function makeShareCard(chart: SajuChart, character: string, format: Format = 'feed', _handle = '', zodiac = '', mbti = '', language: Language = 'ko', interests: string[] = [], yong = ''): Promise<File> {
+export async function makeShareCard(chart: SajuChart, _character: string, format: Format = 'feed', _handle = '', _zodiac = '', mbti = '', language: Language = 'ko', interests: string[] = [], _yong = ''): Promise<File> {
   const story = format === 'story';
+  const W = story ? 1080 : 1200, H = story ? 1920 : 1500;
   const canvas = document.createElement('canvas');
-  canvas.width = story ? 1080 : 1200;
-  canvas.height = story ? 1920 : 630;
+  canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('공유 카드를 만들 수 없어요.');
   if (document.fonts?.ready) await document.fonts.ready;
   const t = labels(language);
-  const day = chart.dayMaster;
-  const myColor = ELEMENT_COLOR[elementOfStem(day) || '수'] || BLUE;
-  const tags = shareTags(interests);
-  const list: { color: string; runs: Run[] }[] = friendList(day, yong, mbti, language).map((item) => ({ color: item.kind === 'mbti' ? BLUE : dotColor(item.element), runs: [{ text: item.text, color: INK }] }));
-  if (tags.length) list.push({ color: BLUE, runs: language === 'ja' ? [{ text: tags.join(' '), color: BLUE }, { text: t.likes, color: INK }] : language === 'en' ? [{ text: 'Into', color: INK }, { text: tags.join(' '), color: BLUE }] : [{ text: tags.join(' '), color: BLUE }, { text: t.likes, color: INK }] });
-  const who = [STEM_NAMES[day] || '', mbti, zodiac].filter(Boolean).join('·');
-  const meLine = `${t.me} ${tr(character, language)}${who ? ` (${who})` : ''}`;
-
-  // Paper + layout numbers per format
+  const headline = headlineFor(interests, language);
+  const subs = supportLines(chart.dayMaster, mbti, language);
+  const tags = shareTags(interests).slice(0, 3);
+  const myColor = ELEMENT_COLOR[elementOfStem(chart.dayMaster) || '수'] || BLUE;
+  // 리서치 기준(1200px 폭): 핵심 100px+, 보조 48px+, 작은 글씨 32px+, 전체 5줄 안팎
   const S = story
-    ? { W: 1080, H: 1920, X: 90, badgeY: 330, badge: 44, titleY: 470, title: 132, orb: 92, orbX: 900, orbY: 380, nameY: 530, name: 40, listY: 660, item: 66, rowGap: 60, dot: 20, maxW: 900, ruleY: 1380, meY: 1450, me: 38, hintY: 1530, hint: 42 }
-    : { W: 1200, H: 630, X: 72, badgeY: 82, badge: 28, titleY: 172, title: 84, orb: 62, orbX: 1050, orbY: 120, nameY: 222, name: 28, listY: 250, item: 34, rowGap: 16, dot: 12, maxW: 1040, ruleY: 520, meY: 570, me: 24, hintY: 570, hint: 24 };
-  ctx.fillStyle = PAPER;
-  ctx.fillRect(0, 0, S.W, S.H);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = BLUE;
+    ? { X: 90, top: 300, badge: 46, head: 120, sub: 54, tag: 50, foot: 40, brand: 36, bottom: H - 340 }
+    : { X: 96, top: 110, badge: 44, head: 124, sub: 54, tag: 50, foot: 40, brand: 36, bottom: H - 96 };
+  const maxW = W - S.X * 2;
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  // #트친소 배지 (작게)
   ctx.font = `800 ${S.badge}px ${SANS}`;
-  ctx.fillText(t.badge, S.X, S.badgeY);
-  ctx.fillStyle = INK;
-  ctx.font = `400 ${S.title}px ${DISPLAY}`;
-  ctx.fillText(t.title, S.X - 4, S.titleY);
-  // character stamp
-  drawOrb(ctx, S.orbX, S.orbY, S.orb, myColor);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = INK;
-  ctx.font = `400 ${S.name}px ${DISPLAY}`;
-  ctx.fillText(tr(character, language), S.orbX, S.nameY + (story ? 40 : 0));
-  // list
-  ctx.textAlign = 'left';
-  ctx.font = `700 ${S.item}px ${SANS}`;
-  let y = S.listY + S.item;
-  const indent = S.dot * 2.4;
-  const lineH = Math.round(S.item * 1.32);
-  const maxRowsLeft = story ? 9 : 5;
-  let used = 0;
-  for (const row of list) {
-    const lines = wrapRuns(ctx, row.runs, S.maxW - indent).slice(0, Math.max(1, maxRowsLeft - used));
-    ctx.beginPath();
-    ctx.arc(S.X + S.dot / 2, y - S.item * 0.36, S.dot / 2, 0, Math.PI * 2);
-    ctx.fillStyle = row.color;
-    ctx.fill();
-    lines.forEach((line, i) => drawRuns(ctx, line, S.X + indent, y + i * lineH));
-    used += lines.length;
-    y += lines.length * lineH + S.rowGap;
-    if (used >= maxRowsLeft) break;
+  const bw = ctx.measureText(t.badge).width + S.badge * 1.2, bh = S.badge * 1.9;
+  rr(ctx, S.X, S.top, bw, bh, bh / 2, BLUE);
+  ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(t.badge, S.X + S.badge * 0.6, S.top + bh / 2 + 2); ctx.textBaseline = 'alphabetic';
+  // 찾는 친구 한 문장 (가장 크게)
+  ctx.font = `800 ${S.head}px ${SANS}`; ctx.fillStyle = INK;
+  let y = S.top + bh + S.head * 1.45;
+  for (const line of wrapWords(ctx, headline, maxW).slice(0, 3)) { ctx.fillText(line, S.X - 4, y); y += S.head * 1.2; }
+  // 보조 문장
+  y += S.sub * 0.5;
+  ctx.font = `700 ${S.sub}px ${SANS}`;
+  for (const line of subs) {
+    for (const part of wrapWords(ctx, line, maxW - S.sub)) {
+      ctx.beginPath(); ctx.arc(S.X + S.sub * 0.2, y - S.sub * 0.36, S.sub * 0.14, 0, Math.PI * 2); ctx.fillStyle = BLUE; ctx.fill();
+      ctx.fillStyle = SUB; ctx.fillText(part, S.X + S.sub * 0.75, y); y += S.sub * 1.5;
+    }
   }
-  // footer
-  ctx.fillStyle = '#E5E8EB';
-  ctx.fillRect(S.X, S.ruleY, S.W - S.X * 2, 2);
-  ctx.font = `600 ${S.me}px ${SANS}`;
-  ctx.fillStyle = SUB;
-  ctx.fillText(meLine, S.X, S.meY);
-  ctx.font = `700 ${S.hint}px ${SANS}`;
-  ctx.fillStyle = BLUE;
-  if (story) {
-    ctx.fillText(`${t.hint} ↓`, S.X, S.hintY);
-    ctx.fillStyle = '#B0B8C1';
-    ctx.font = `400 34px ${DISPLAY}`;
-    ctx.fillText(t.brand, S.X, S.hintY + 64);
-  } else {
-    ctx.textAlign = 'right';
-    ctx.fillText(`${t.hint} ↗`, S.W - S.X, S.hintY);
-    ctx.textAlign = 'left';
+  // 관심사 태그
+  if (tags.length) {
+    y += S.tag * 0.4;
+    ctx.font = `700 ${S.tag}px ${SANS}`;
+    let x = S.X; const th = S.tag * 2;
+    for (const tag of tags) {
+      const tw = ctx.measureText(tag).width + S.tag * 1.2;
+      if (x + tw > W - S.X) { x = S.X; y += th + 16; }
+      rr(ctx, x, y, tw, th, th / 2, TINT);
+      ctx.fillStyle = BLUE; ctx.textBaseline = 'middle'; ctx.fillText(tag, x + S.tag * 0.6, y + th / 2 + 2); ctx.textBaseline = 'alphabetic';
+      x += tw + 16;
+    }
   }
+  // 아래: 링크 안내 한 줄 + 서비스명 (작게), 오른쪽에 나와 물음표 캐릭터
+  const r = story ? 70 : 76;
+  drawOrb(ctx, W - S.X - r * 2.6, S.bottom - r, r, myColor);
+  ctx.beginPath(); ctx.arc(W - S.X - r, S.bottom - r, r, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.setLineDash([12, 10]); ctx.lineWidth = 5; ctx.strokeStyle = '#C3C8D2'; ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = MUTE; ctx.font = `800 ${r * 0.9}px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', W - S.X - r, S.bottom - r + 4);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = BLUE; ctx.font = `700 ${S.foot}px ${SANS}`;
+  ctx.fillText(`${t.hint} ${story ? '↓' : '↗'}`, S.X, S.bottom - S.brand * 1.7);
+  ctx.fillStyle = MUTE; ctx.font = `400 ${S.brand}px ${DISPLAY}`;
+  ctx.fillText(t.brand, S.X, S.bottom);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('공유 카드를 저장할 수 없어요.');

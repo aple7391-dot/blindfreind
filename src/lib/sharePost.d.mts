@@ -15,6 +15,8 @@ export function stemFromLabel(label: unknown): string;
 export function sanitizeInterests(value: unknown): string[];
 export function shareTags(interests: unknown): string[];
 export function mbtiFits(mbti: unknown): string[];
+export function headlineFor(interests: unknown, language?: string): string;
+export function supportLines(dayMaster: string, mbti: unknown, language?: string): string[];
 export function yongElement(chart: unknown): string;
 export function friendList(dayMaster: string, yong: string, mbti: unknown, language?: string): { kind: 'partner' | 'yong' | 'mbti'; stem?: string; element?: string; text: string }[];
 export function lookingItems(dayMaster: string, mbti: unknown, language?: string, maxTypes?: number): { kind: 'partner' | 'mbti' | 'any'; stem?: string; text: string }[];
@@ -29,7 +31,7 @@ export function buildSharePost(input?: {
   yong?: string;
   language?: string;
 }): { text: string; textWeighted: number; weighted: number };
-export function shareTitle(dayMaster: string): string;
+export function shareTitle(dayMaster: string, interests?: unknown): string;
 export function shareBlurb(input?: { dayMaster?: string; zodiac?: string; mbti?: string; interests?: unknown; yong?: string }): string;
 export function readPublicProfile(raw: string | null | undefined): { dayMaster: string; yong: string; mbti: string; zodiac: string; interests: string[] };
 export function publicProfileJson(raw: string | null | undefined): string;

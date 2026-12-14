@@ -5,7 +5,8 @@ import {
   ELEMENT_COLOR,
   elementOfStem,
   STEM_NAMES,
-  friendList,
+  headlineFor,
+  supportLines,
   normalizeMbti,
   sanitizeInterests,
   shareTags,
@@ -51,31 +52,23 @@ function pill(text, bg, color, fontSize) {
   }, text);
 }
 
-export function shareCardElement({ dayMaster, zodiac, mbti, interests, yong }) {
+export function shareCardElement({ dayMaster, mbti, interests }) {
   const stem = stemFromLabel(dayMaster);
   const type = normalizeMbti(mbti);
-  const sign = typeof zodiac === 'string' ? zodiac.replace(/[<>]/g, '').trim().slice(0, 12) : '';
-  const tags = shareTags(interests);
+  const tags = shareTags(interests).slice(0, 3);
+  const headline = headlineFor(interests, 'ko');
+  const subs = supportLines(stem, type, 'ko');
   const color = ELEMENT_COLOR[elementOfStem(stem) || '수'] || '#4C7DFF';
-  const dot = (el) => (el === '금' ? '#8B95A1' : ELEMENT_COLOR[el] || '#3366FF');
-  const rows = friendList(stem, ELEMENT_COLOR[yong] ? yong : '', type, 'ko').map((item) => ({ color: item.kind === 'mbti' ? '#3366FF' : dot(item.element), parts: [[item.text, '#191F28']] }));
-  if (tags.length) rows.push({ color: '#3366FF', parts: [[tags.join(' '), '#3366FF'], [' 좋아하는 친구', '#191F28']] });
-  const name = CHARACTER_NAMES[stem] || '친구';
-  const who = [STEM_NAMES[stem] || '', type, sign].filter(Boolean).join('·');
-  const eyeBig = () => h('div', { style: { width: 30, height: 30, borderRadius: 15, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { style: { width: 15, height: 15, borderRadius: 8, background: '#191F28' } }));
-  return h('div', { style: { width: 1200, height: 630, display: 'flex', flexDirection: 'column', background: '#FFFDF8', padding: '48px 72px 40px', color: '#191F28', fontFamily: 'Pretendard', position: 'relative' } },
-    h('div', { style: { fontSize: 28, fontWeight: 700, color: '#3366FF' } }, '#트친소'),
-    h('div', { style: { marginTop: 14, fontFamily: 'Jua', fontSize: 84, lineHeight: 1 } }, '친구 찾아요'),
-    h('div', { style: { position: 'absolute', right: 72, top: 54, display: 'flex', flexDirection: 'column', alignItems: 'center' } },
-      h('div', { style: { width: 124, height: 124, borderRadius: 62, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 } }, eyeBig(), eyeBig()),
-      h('div', { style: { marginTop: 12, fontFamily: 'Jua', fontSize: 28 } }, name)),
-    h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16, marginTop: 34 } },
-      ...rows.map((row, index) => h('div', { key: index, style: { display: 'flex', alignItems: 'center', gap: 20, fontSize: 36, fontWeight: 700, lineHeight: 1.25 } },
-        h('div', { style: { width: 12, height: 12, borderRadius: 6, background: row.color, flexShrink: 0 } }),
-        h('div', { style: { display: 'flex', flexWrap: 'wrap', maxWidth: 1000 } }, ...row.parts.map(([text, c], i) => h('span', { key: i, style: { color: c, whiteSpace: 'pre' } }, text)))))),
-    h('div', { style: { marginTop: 'auto', borderTop: '2px solid #E5E8EB', paddingTop: 22, display: 'flex', justifyContent: 'space-between', fontSize: 24, fontWeight: 600 } },
-      h('div', { style: { color: '#6B7684' } }, `저는 ${name}${who ? ` (${who})` : ''}`),
-      h('div', { style: { color: '#3366FF', fontWeight: 700 } }, '내가 무슨 친구인지는 링크에서 10초 ↗')));
+  const eye = () => h('div', { style: { width: 26, height: 26, borderRadius: 13, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { style: { width: 13, height: 13, borderRadius: 7, background: '#191F28' } }));
+  // 링크 미리보기는 X가 1.91:1로 고정해요. 한 문장을 가장 크게, 보조 1줄, 태그.
+  return h('div', { style: { width: 1200, height: 630, display: 'flex', flexDirection: 'column', background: '#FFFDF8', padding: '56px 72px', color: '#191F28', fontFamily: 'Pretendard', position: 'relative' } },
+    h('div', { style: { display: 'flex' } }, h('div', { style: { display: 'flex', padding: '10px 22px', borderRadius: 999, background: '#3366FF', color: '#fff', fontSize: 32, fontWeight: 700 } }, '#트친소')),
+    h('div', { style: { marginTop: 28, fontSize: 92, fontWeight: 700, lineHeight: 1.15, letterSpacing: -2, maxWidth: 860, display: 'flex', wordBreak: 'keep-all' } }, headline),
+    subs[0] ? h('div', { style: { marginTop: 22, fontSize: 40, fontWeight: 700, color: '#4E5968', display: 'flex' } }, subs.join(' · ')) : null,
+    tags.length ? h('div', { style: { display: 'flex', gap: 12, marginTop: 'auto' } }, ...tags.map((tag) => h('div', { key: tag, style: { display: 'flex', padding: '12px 26px', borderRadius: 999, background: '#EEF3FF', color: '#3366FF', fontSize: 38, fontWeight: 700 } }, tag))) : null,
+    h('div', { style: { position: 'absolute', right: 72, bottom: 56, display: 'flex', alignItems: 'center' } },
+      h('div', { style: { width: 120, height: 120, borderRadius: 60, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 } }, eye(), eye()),
+      h('div', { style: { width: 120, height: 120, borderRadius: 60, marginLeft: -18, background: '#fff', border: '5px dashed #C3C8D2', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 52, fontWeight: 700, color: '#8B95A1' } }, '?')));
 }
 
 export async function renderSharePng(props) {

@@ -41,6 +41,33 @@ export function yongElement(chart) {
   return candidates.sort((a, b) => (chart.elements[a] ?? 0) - (chart.elements[b] ?? 0))[0] || GENERATING[day];
 }
 
+/** 관심사로 '찾는 친구' 한 문장. 실제 트친소 말투("같이 ○○ 하실 분", "○○ 좋아하는 사람")를 따라요. */
+const ACTION = {
+  애니: '같이 애니 얘기할', 다꾸: '같이 다꾸할', 페스티벌: '같이 페스티벌 갈', 게임: '같이 게임할', 보드게임: '같이 보드게임할',
+  러닝: '같이 뛸', 독서: '같이 책 얘기할', 여행: '같이 여행 얘기할', 아이돌: '같이 덕질할', 그림러: '같이 그림 그릴',
+};
+const ROLE = { 개발자: '개발자', 디자이너: '디자이너', 파란딱지: '파딱', 트친: '' };
+export function headlineFor(interests, language = 'ko') {
+  const lang = languageOf(language);
+  const tags = sanitizeInterests(interests);
+  if (lang === 'en') return tags.length ? `Looking for friends into ${tags[0]}` : 'Looking for friends who just click';
+  if (lang === 'ja') return tags.length ? `${tags[0]}好きな友だち募集` : '気が合う友だち募集';
+  const first = tags.find((t) => ACTION[t] || ROLE[t]) || tags[0];
+  if (!first) return '말이 잘 통하는 친구 찾아요';
+  if (ACTION[first]) return `${ACTION[first]} 친구 찾아요`;
+  if (first in ROLE) return ROLE[first] ? `${ROLE[first]} 트친 찾아요` : '오래 갈 트친 찾아요';
+  return `같이 ${first} 얘기할 친구 찾아요`;
+}
+/** 헤드라인 아래 보조 문장 (사주는 쉬운 말로, MBTI는 아는 태그로). 최대 2줄 */
+export function supportLines(dayMaster, mbti, language = 'ko') {
+  const lang = languageOf(language);
+  const fits = mbtiFits(mbti).slice(0, 2);
+  const lines = [];
+  if (STEMS.includes(dayMaster)) lines.push(lang === 'en' ? 'Bonus if we fill each other\'s gaps' : lang === 'ja' ? 'お互いを補い合えたら嬉しい' : '서로 채워 주는 사이면 더 좋아요');
+  if (fits.length) lines.push(lang === 'en' ? `${fits.join(' / ')} would get me` : lang === 'ja' ? `${fits.join('・')}なら話が合いそう` : `${fits.join('·')}면 결이 비슷해요`);
+  return lines;
+}
+
 /**
  * "친구 찾아요" list. Gender-free on purpose: 천간합 and 용신 read the same for any gender in a friendship.
  * partner: 천간합 짝 · yong: 용신 오행의 천간 (짝과 겹치면 빼요) · mbti: 나 + 한 글자만 다른 유형 1개.
@@ -224,21 +251,13 @@ export function postWeight(text) {
   return xWeightedLength(text) + 1 + LINK_WEIGHT;
 }
 
-function compose({ language, dayMaster, zodiac, mbti, yong, tags, withMbti, withHint, withMe }) {
-  const head = language === 'en' ? '#LookingForFriends' : language === 'ja' ? '#友だち募集' : '#트친소 친구 찾아요';
-  const lines = [head, ''];
-  for (const item of friendList(dayMaster, yong, withMbti ? mbti : '', language)) lines.push(`• ${item.text}`);
-  if (tags.length) lines.push(language === 'en' ? `• Into ${tags.join(' ')}` : language === 'ja' ? `• ${tags.join(' ')}が好きな友だち` : `• ${tags.join(' ')} 좋아하는 친구`);
-  const character = characterName(dayMaster, language);
-  const who = [stemLabel(dayMaster, language), mbti, zodiacLabel(zodiac, language)].filter(Boolean).join('·');
-  if (withMe && (character || who)) {
-    lines.push('');
-    lines.push(language === 'en' ? `Me: ${character}${who ? ` (${who})` : ''}` : language === 'ja' ? `わたし: ${character}${who ? `（${who}）` : ''}` : `저는 ${character}${who ? `(${who})` : ''}`);
-  }
-  if (withHint) {
-    if (!withMe) lines.push('');
-    lines.push(language === 'en' ? 'Not sure which friend you are? 10 sec at the link ↓' : language === 'ja' ? '自分がどれか気になったらリンクで10秒 ↓' : '내가 무슨 친구인지는 링크에서 10초 ↓');
-  }
+function compose({ language, dayMaster, mbti, tags, withSupport, withHint }) {
+  const genre = tags[0] ? `${tags[0]}_트친소` : '';
+  const head = language === 'en' ? '#LookingForFriends' : language === 'ja' ? '#友だち募集' : ['#트친소', genre].filter(Boolean).join(' ');
+  const lines = [head, headlineFor(tags.map((t) => t.replace(/^#/, '')), language)];
+  if (withSupport) { const sub = supportLines(dayMaster, mbti, language); if (sub.length) lines.push('', ...sub.map((l) => `· ${l}`)); }
+  if (tags.length) lines.push(tags.join(' '));
+  if (withHint) lines.push('', language === 'en' ? 'See if we match ↓' : language === 'ja' ? '相性はリンクで ↓' : '나랑 맞는지는 링크에서 ↓');
   return lines.join('\n');
 }
 
@@ -251,39 +270,24 @@ function hardTrim(text, budget) {
 export function buildSharePost(input = {}) {
   const language = languageOf(input.language);
   const dayMaster = STEMS.includes(input.dayMaster) ? input.dayMaster : stemFromLabel(input.dayMaster || '');
-  const opts = { language, dayMaster, zodiac: input.zodiac, mbti: normalizeMbti(input.mbti), yong: ELEMENT_COLOR[input.yong] ? input.yong : '', tags: shareTags(input.interests), withMbti: true, withHint: true, withMe: true };
+  const opts = { language, dayMaster, mbti: normalizeMbti(input.mbti), tags: shareTags(input.interests), withSupport: true, withHint: true };
   const budget = POST_LIMIT - 1 - LINK_WEIGHT;
   let text = compose(opts);
-  // Shorten in the order a reader misses least.
-  const steps = [() => { opts.withMe = false; }, () => { opts.withHint = false; }];
-  for (const step of steps) {
-    if (xWeightedLength(text) <= budget) break;
-    step();
-    text = compose(opts);
-  }
-  while (xWeightedLength(text) > budget && opts.tags.length > 0) {
-    opts.tags = opts.tags.slice(0, -1);
-    text = compose(opts);
-  }
-  if (xWeightedLength(text) > budget) { opts.withMbti = false; text = compose(opts); }
+  if (xWeightedLength(text) > budget) { opts.withHint = false; text = compose(opts); }
+  while (xWeightedLength(text) > budget && opts.tags.length > 1) { opts.tags = opts.tags.slice(0, -1); text = compose(opts); }
+  if (xWeightedLength(text) > budget) { opts.withSupport = false; text = compose(opts); }
   if (xWeightedLength(text) > budget) text = hardTrim(text, budget);
   return { text, textWeighted: xWeightedLength(text), weighted: postWeight(text) };
 }
 
-export function shareTitle(dayMaster) {
-  const stem = STEMS.includes(dayMaster) ? dayMaster : stemFromLabel(dayMaster || '');
-  const character = characterName(stem, 'ko');
-  return character ? `${character} 트친소 · 블라인드 친구 만들기` : '트친소 · 블라인드 친구 만들기';
+export function shareTitle(dayMaster, interests) {
+  return `${headlineFor(interests || [], 'ko')} · 트친소`;
 }
 
 export function shareBlurb(input = {}) {
   const dayMaster = STEMS.includes(input.dayMaster) ? input.dayMaster : stemFromLabel(input.dayMaster || '');
-  const character = characterName(dayMaster, 'ko');
-  const list = friendList(dayMaster, ELEMENT_COLOR[input.yong] ? input.yong : '', normalizeMbti(input.mbti), 'ko').map((item) => item.text);
-  const tags = shareTags(input.interests);
-  if (tags.length) list.push(`${tags.join(' ')} 좋아하는 친구`);
-  const parts = [`${character ? `${character} ` : ''}트친소 · 친구 찾아요`, list.join(', ') || '서로 잘 맞는 친구'];
-  return clip(parts.join(' · '), 170);
+  const parts = [...supportLines(dayMaster, normalizeMbti(input.mbti), 'ko'), shareTags(input.interests).join(' ')].filter(Boolean);
+  return clip(`${parts.join(' · ')}${parts.length ? ' · ' : ''}나랑 맞는지는 링크에서 확인해요`, 170);
 }
 
 const EMPTY_PROFILE = { dayMaster: '', yong: '', mbti: '', zodiac: '', interests: [] };
