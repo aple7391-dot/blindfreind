@@ -208,3 +208,8 @@ html{scroll-padding-bottom:120px}
 .link.mute-inline{font-size:inherit;color:var(--mute);font-weight:600}
 @keyframes pop{from{transform:scale(.6);opacity:0}}
 .sect.overlap .chips{gap:6px}
+.form-card{border-radius:24px;background:var(--tint);padding:24px 20px 28px;display:flex;flex-direction:column;gap:28px}
+.count{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:600;color:var(--mute)}
+.mail-opt{display:flex;flex-direction:column;gap:12px;padding:4px 4px 8px}
+.mail-opt>.check{font-size:16px;line-height:1.45}
+.input-wrap .input[aria-label="신청서 제목"]{padding-right:64px}

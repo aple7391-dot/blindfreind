@@ -29,9 +29,10 @@ export function buildSharePost(input?: {
   mbti?: string;
   interests?: unknown;
   yong?: string;
+  title?: string;
   language?: string;
 }): { text: string; textWeighted: number; weighted: number };
-export function shareTitle(dayMaster: string, interests?: unknown): string;
+export function shareTitle(dayMaster: string, interests?: unknown, title?: string): string;
 export function shareBlurb(input?: { dayMaster?: string; zodiac?: string; mbti?: string; interests?: unknown; yong?: string }): string;
-export function readPublicProfile(raw: string | null | undefined): { dayMaster: string; yong: string; mbti: string; zodiac: string; interests: string[] };
+export function readPublicProfile(raw: string | null | undefined): { dayMaster: string; yong: string; mbti: string; zodiac: string; interests: string[]; relations: string[]; title: string };
 export function publicProfileJson(raw: string | null | undefined): string;

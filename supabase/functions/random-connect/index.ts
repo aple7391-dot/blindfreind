@@ -5,7 +5,7 @@ const purposes = ['친구', '연애상담 메이트', '덕질 메이트', '랜�
 const cleanTags = (value: unknown) => [...new Set((Array.isArray(value) ? value : [])
   .filter((tag): tag is string => typeof tag === 'string')
   .map((tag) => tag.replace(/^[\s#]+/u, '').trim().slice(0, 10))
-  .filter((tag) => /[0-9A-Za-z가-힣]/u.test(tag)))].slice(0, 5);
+  .filter((tag) => /[0-9A-Za-z가-힣]/u.test(tag)))].slice(0, 8);
 /** '디자이너, 트친이' / '게임이' / '다꾸가' — 마지막 단어 받침에 맞춰요. */
 const withGa = (tags: string[]) => {
   const list = tags.join(', ');

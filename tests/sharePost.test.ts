@@ -52,7 +52,7 @@ describe('트친소 share post', () => {
       shareId: 'abc',
     });
     const pub = readPublicProfile(raw);
-    expect(pub).toEqual({ dayMaster: '정', yong: '토', mbti: 'ENFJ', zodiac: '물병자리', interests: ['애니', '아이돌', '다꾸', '파란딱지', '나만의태그'] });
+    expect(pub).toEqual({ dayMaster: '정', yong: '토', mbti: 'ENFJ', zodiac: '물병자리', interests: ['애니', '아이돌', '다꾸', '파란딱지', '나만의태그'], relations: [], title: '' });
     expect(JSON.stringify(pub)).not.toContain('1999');
     expect(JSON.stringify(pub)).not.toContain('secret@');
     expect(JSON.stringify(pub)).not.toContain('여성');
@@ -63,7 +63,6 @@ describe('트친소 share post', () => {
     const post = buildSharePost({ dayMaster: pub.dayMaster, zodiac: pub.zodiac, mbti: pub.mbti, interests: pub.interests, yong: pub.yong });
     expect(post.text.startsWith('#트친소 #애니_트친소')).toBe(true);
     expect(post.text).toContain('친구를 찾습니다.');
-    expect(post.text).toContain('ENFJ·INFJ면 결이 비슷해요');
     expect(post.text).toContain('#애니 #아이돌 #다꾸 #파란딱지 #나만의태그');
     expect(post.text).not.toMatch(/남자|여자|정화|임수|일간/);
     expect(post.text).not.toMatch(/https?:\/\//);
@@ -82,7 +81,6 @@ describe('트친소 share post', () => {
       yong: '화',
     });
     expect(post.text).toContain('친구를 찾습니다.');
-    expect(post.text).toContain('서로 채워 주는 사이면 더 좋아요');
     expect(post.text).toContain('#개발자 #독서 #게임 #러닝');
     expect(post.text).not.toMatch(/갑목|기토|큰 나무/);
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
@@ -142,6 +140,12 @@ describe('트친소 share post', () => {
     expect(friendList('병', '', '').map((item) => item.text)).toEqual(['신금 친구']);
     expect(yongElement({ dayMaster: '계', pillars: { month: '병인' }, elements: { 목: 2, 화: 1, 토: 1, 금: 0, 수: 4 } })).toBe('화');
     expect(yongElement({ dayMaster: '계', pillars: { month: '병인' }, elements: { 목: 3, 화: 2, 토: 1, 금: 0, 수: 2 } })).toBe('금');
+  });
+
+  it('puts the title the user wrote (max 20 chars) as the big line', () => {
+    const post = buildSharePost({ dayMaster: '계', interests: ['덕질 메이트', '애니'], title: '애니 보고 다꾸하는 트친 구해요 진짜로요 길게' });
+    expect(post.text.split('\n')[1]).toBe('애니 보고 다꾸하는 트친 구해요 진짜로'.slice(0, 20));
+    expect(post.text).toContain('#덕질메이트 #애니');
   });
 
   it('caps interests at the five the picker allows', () => {

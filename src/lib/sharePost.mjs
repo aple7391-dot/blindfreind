@@ -239,11 +239,11 @@ export function postWeight(text) {
   return xWeightedLength(text) + 1 + LINK_WEIGHT;
 }
 
-function compose({ language, dayMaster, mbti, tags, withSupport, withHint }) {
+function compose({ language, dayMaster, mbti, tags, withSupport, withHint, title }) {
   const genre = tags[0] ? `${tags[0]}_트친소` : '';
   const head = language === 'en' ? '#LookingForFriends' : language === 'ja' ? '#友だち募集' : ['#트친소', genre].filter(Boolean).join(' ');
-  const lines = [head, headlineFor(tags.map((t) => t.replace(/^#/, '')), language)];
-  if (withSupport) { const sub = supportLines(dayMaster, mbti, language); if (sub.length) lines.push('', ...sub.map((l) => `· ${l}`)); }
+  const lines = [head, title || headlineFor(tags, language)];
+  void withSupport; void dayMaster; void mbti;
   if (tags.length) lines.push(tags.join(' '));
   if (withHint) lines.push('', language === 'en' ? 'See if we match ↓' : language === 'ja' ? '相性はリンクで ↓' : '나랑 맞는지는 링크에서 ↓');
   return lines.join('\n');
@@ -258,7 +258,8 @@ function hardTrim(text, budget) {
 export function buildSharePost(input = {}) {
   const language = languageOf(input.language);
   const dayMaster = STEMS.includes(input.dayMaster) ? input.dayMaster : stemFromLabel(input.dayMaster || '');
-  const opts = { language, dayMaster, mbti: normalizeMbti(input.mbti), tags: shareTags(input.interests), withSupport: true, withHint: true };
+  const title = typeof input.title === 'string' ? input.title.replace(/[<>]/g, '').trim().slice(0, 20) : '';
+  const opts = { language, dayMaster, mbti: normalizeMbti(input.mbti), tags: shareTags(input.interests), withSupport: true, withHint: true, title };
   const budget = POST_LIMIT - 1 - LINK_WEIGHT;
   let text = compose(opts);
   if (xWeightedLength(text) > budget) { opts.withHint = false; text = compose(opts); }
@@ -268,8 +269,8 @@ export function buildSharePost(input = {}) {
   return { text, textWeighted: xWeightedLength(text), weighted: postWeight(text) };
 }
 
-export function shareTitle(dayMaster, interests) {
-  return `${headlineFor(interests || [], 'ko')} · 트친소`;
+export function shareTitle(dayMaster, interests, title = '') {
+  return `${title || headlineFor(interests || [], 'ko')} · 트친소`;
 }
 
 export function shareBlurb(input = {}) {
@@ -278,7 +279,7 @@ export function shareBlurb(input = {}) {
   return clip(`${parts.join(' · ')}${parts.length ? ' · ' : ''}나랑 맞는지는 링크에서 확인해요`, 170);
 }
 
-const EMPTY_PROFILE = { dayMaster: '', yong: '', mbti: '', zodiac: '', interests: [] };
+const EMPTY_PROFILE = { dayMaster: '', yong: '', mbti: '', zodiac: '', interests: [], relations: [], title: '' };
 
 /** Fields safe to draw. Birth, time, email, and gender are ignored on purpose. */
 export function readPublicProfile(raw) {
@@ -297,6 +298,8 @@ export function readPublicProfile(raw) {
     mbti: normalizeMbti(data.mbti),
     zodiac: cleanLine(data.zodiac, 12),
     interests: sanitizeInterests(data.interests),
+    relations: sanitizeInterests(data.relations).slice(0, 3),
+    title: cleanLine(data.title, 20),
   };
 }
 
@@ -318,6 +321,8 @@ export function publicProfileJson(raw) {
     mbti: normalizeMbti(data.mbti),
     zodiac: cleanLine(data.zodiac, 12),
     interests: sanitizeInterests(data.interests),
+    relations: sanitizeInterests(data.relations).slice(0, 3),
+    title: cleanLine(data.title, 20),
     shareId: cleanLine(data.shareId, 40),
   });
 }

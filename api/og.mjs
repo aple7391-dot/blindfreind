@@ -6,7 +6,7 @@ import {
   elementOfStem,
   STEM_NAMES,
   headlineFor,
-  supportLines,
+
   normalizeMbti,
   sanitizeInterests,
   shareTags,
@@ -52,12 +52,12 @@ function pill(text, bg, color, fontSize) {
   }, text);
 }
 
-export function shareCardElement({ dayMaster, mbti, interests }) {
+export function shareCardElement({ dayMaster, mbti, interests, title }) {
   const stem = stemFromLabel(dayMaster);
   const type = normalizeMbti(mbti);
-  const tags = shareTags(interests).slice(0, 3);
-  const headline = headlineFor(interests, 'ko');
-  const subs = supportLines(stem, type, 'ko');
+  const tags = shareTags(interests).slice(0, 4);
+  const headline = (typeof title === 'string' && title.replace(/[<>]/g, '').trim().slice(0, 20)) || headlineFor(interests, 'ko');
+  const subs = [];
   const color = ELEMENT_COLOR[elementOfStem(stem) || '수'] || '#4C7DFF';
   const eye = () => h('div', { style: { width: 26, height: 26, borderRadius: 13, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { style: { width: 13, height: 13, borderRadius: 7, background: '#191F28' } }));
   // 링크 미리보기는 X가 1.91:1로 고정해요. 한 문장을 가장 크게, 보조 1줄, 태그.
@@ -85,6 +85,7 @@ export default async function handler(request, response) {
     mbti: url.searchParams.get('mbti') || '',
     interests: sanitizeInterests(url.searchParams.getAll('tag')),
     yong: url.searchParams.get('yong') || '',
+    title: url.searchParams.get('title') || '',
   });
   response.statusCode = 200;
   response.setHeader('Content-Type', 'image/png');
