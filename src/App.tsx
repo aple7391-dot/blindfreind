@@ -191,7 +191,7 @@ function App(){
   const [birth,setBirth]=useState<BirthInput|null>(own?me!.birth:null);const [chart,setChart]=useState<SajuChart|null>(own?me!.chart:null);const [profileId,setProfileId]=useState(own?me!.profileId:'');
   function restoreMe(m:SavedMe){setBirth(m.birth);setChart(m.chart);setGender(m.gender);setMbti(m.mbti);setZodiac(m.zodiac);setInterests(m.interests);setProfileId(m.profileId);history.replaceState({},'',`/c/${m.profileId}`);setStage('card');track('내 카드 다시 보기');}
   function forgetMe(){try{localStorage.removeItem(ME_KEY);localStorage.removeItem('blindfriend:connect');}catch{/* ignore */}setMe(null);location.href='/';}
-  const [focus,setFocus]=useState<number[]>([0,2]);
+  const [focus,setFocus]=useState<number[]>([0,1,2]);
   const [shareSheet,setShareSheet]=useState(false);
   const saved=(()=>{try{return JSON.parse(localStorage.getItem('blindfriend:connect')||'{}')}catch{return {}}})();
   const [platform,setPlatform]=useState<Platform>(saved.platform||'x');const [handle,setHandle]=useState<string>(saved.handle||'');const [email,setEmail]=useState<string>(saved.email||'');const [purpose,setPurpose]=useState<string>(saved.purpose||'친구');const [connectConsent,setConnectConsent]=useState(false);
