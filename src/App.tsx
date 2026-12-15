@@ -134,7 +134,7 @@ const DOCS:Record<Doc,{title:string;note?:string;items:[string,string][]}>= {
     ['처리 위탁','데이터 보관 Supabase, 메일 발송 Resend, 웹 호스팅 Vercel, 이용 분석 Mixpanel (모두 미국 소재)'],
     ['동의 거부','동의하지 않을 수 있어요. 다만 필수 항목에 동의하지 않으면 매칭과 알림을 받을 수 없어요.']]},
   policy:{title:'개인정보 처리방침',note:`시행일 ${__DEPLOY_DATE__}`,items:[
-    ['1. 처리하는 개인정보','사주·MBTI·별자리 풀이에 쓰는 생년월일, 태어난 시간, 성별, MBTI, 관심사는 이용자의 기기 안에서만 계산하고 서버에 저장하지 않아요. 내 카드를 다시 볼 수 있도록 입력값과 결과를 이 기기(브라우저)에만 기억하며, 카드 화면의 “이 기기에서 지우기”로 바로 지울 수 있어요. 공유 링크에는 결과(일간·오행·별자리·MBTI)만 담겨요. 랜덤 연결을 신청할 때만 결과 정보, 관심사, SNS 아이디(X 또는 인스타그램), 이메일을 저장해요. 자동 수집: 접속 기록, 기기·브라우저 정보, 이용 기록(분석 도구)'],
+    ['1. 처리하는 개인정보','사주·MBTI·별자리 풀이에 쓰는 생년월일, 태어난 시간, 성별, MBTI, 관심사는 이용자의 기기 안에서만 계산하고 서버에 저장하지 않아요. 내 카드를 다시 보거나 쓰던 내용을 이어서 쓸 수 있도록 입력값을 이 기기(브라우저 저장소와 쿠키, 30일)에만 기억하며, 카드 화면의 “이 기기에서 지우기”로 바로 지울 수 있어요. 공유 링크에는 결과(일간·오행·별자리·MBTI)만 담겨요. 랜덤 연결을 신청할 때만 결과 정보, 관심사, SNS 아이디(X 또는 인스타그램), 이메일을 저장해요. 자동 수집: 접속 기록, 기기·브라우저 정보, 이용 기록(분석 도구)'],
     ['2. 처리 목적','궁합 계산과 카드 생성, 공유 링크 표시, 랜덤 연결과 알림 메일 발송, 부정 이용 방지, 서비스 개선 통계'],
     ['3. 보유 기간','랜덤 연결 신청 정보는 신청 후 90일이 지나면 파기해요. 메일의 삭제 링크로 언제든 바로 지울 수 있어요. 법령에 따라 보관해야 하는 정보는 그 기간만 보관해요.'],
     ['4. 제3자 제공','제3자에게 제공하지 않아요. 단, 서로 연결을 신청한 상대에게만 SNS 아이디를 메일로 전달해요.'],
@@ -191,6 +191,24 @@ export function scoreTier(n:number){return n>=83?'놓치면 후회해요!':n>=78
 const ME_KEY='blindfriend:me';
 type SavedMe={profileId:string;birth:BirthInput;chart:SajuChart;gender:string;mbti:string;zodiac:string;interests:string[];savedAt:number};
 function loadMe():SavedMe|null{try{const d=JSON.parse(localStorage.getItem(ME_KEY)||'null');return d?.profileId&&d?.chart?d:null;}catch{return null;}}
+/** 입력 중인 진행 상황: 인앱 브라우저를 닫았다 다시 열어도 이어서 하도록 localStorage와 쿠키(30일) 둘 다에 남긴다.
+ *  쿠키에는 메일 주소를 넣지 않는다. 사주 결과는 생년월일로 다시 계산한다. */
+const PROG_KEY='blindfriend:progress',PROG_COOKIE='bf_p',PROG_DAYS=30;
+const RESUMABLE:Stage[]=['birth','profile','interests','card','connect'];
+type Progress={at:number;stage:Stage;birthText:string;calendar:'solar'|'lunar';hour:string;gender:string;mbti:string;interests:string[];customTags:string[];detail:string;birth:BirthInput|null;profileId:string;platform:Platform;handle:string;relations:string[];title:string;leaving?:boolean;visitId?:string;visitBirthText?:string;visitCalendar?:'solar'|'lunar';visitMbti?:string;visitTags?:string[]};
+function readCookie(n:string){const m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));try{return m?decodeURIComponent(m[1]):null}catch{return null}}
+function loadProgress():Progress|null{
+  for(const raw of [(()=>{try{return localStorage.getItem(PROG_KEY)}catch{return null}})(),readCookie(PROG_COOKIE)]){
+    try{const d=raw?JSON.parse(raw) as Progress:null;if(d&&d.stage&&Date.now()-d.at<PROG_DAYS*864e5)return d;}catch{/* broken */}
+  }
+  return null;
+}
+function saveProgress(d:Progress){
+  try{localStorage.setItem(PROG_KEY,JSON.stringify(d));}catch{/* private mode */}
+  try{let v=encodeURIComponent(JSON.stringify(d));if(v.length>3800)v=encodeURIComponent(JSON.stringify({...d,detail:'',customTags:[],visitTags:[]}));
+    if(v.length<=3800)document.cookie=`${PROG_COOKIE}=${v}; Max-Age=${PROG_DAYS*86400}; Path=/; SameSite=Lax${location.protocol==='https:'?'; Secure':''}`;}catch{/* cookies off */}
+}
+function clearProgress(){try{localStorage.removeItem(PROG_KEY);}catch{/* ignore */}document.cookie=`${PROG_COOKIE}=; Max-Age=0; Path=/`;}
 const pillarHanja=(p:string)=>[...p].map(c=>stemHanja[c]||branchHanja[c]||c).join('');
 
 function App(){
@@ -206,12 +224,12 @@ function App(){
   const [interests,setInterests]=useState<string[]>(own?me!.interests:[]);const [customTags,setCustomTags]=useState<string[]>([]);const [adding,setAdding]=useState(false);const [newTag,setNewTag]=useState('');const [detail,setDetail]=useState('');
   const [birth,setBirth]=useState<BirthInput|null>(own?me!.birth:null);const [chart,setChart]=useState<SajuChart|null>(own?me!.chart:null);const [profileId,setProfileId]=useState(own?me!.profileId:'');
   function restoreMe(m:SavedMe){setBirth(m.birth);setChart(m.chart);setGender(m.gender);setMbti(m.mbti);setZodiac(m.zodiac);setInterests(m.interests);setProfileId(m.profileId);history.replaceState({},'',`/c/${m.profileId}`);setStage('card');track('내 카드 다시 보기');}
-  function forgetMe(){try{localStorage.removeItem(ME_KEY);localStorage.removeItem('blindfriend:connect');}catch{/* ignore */}setMe(null);location.href='/';}
+  function forgetMe(){try{localStorage.removeItem(ME_KEY);localStorage.removeItem('blindfriend:connect');}catch{/* ignore */}clearProgress();setMe(null);location.href='/';}
   const [focus,setFocus]=useState<number[]>([0,1,2]);
   const [shareSheet,setShareSheet]=useState(false);
   const saved=(()=>{try{return JSON.parse(localStorage.getItem('blindfriend:connect')||'{}')}catch{return {}}})();
   const [platform,setPlatform]=useState<Platform>(saved.platform||'x');const [handle,setHandle]=useState<string>(saved.handle||'');const [email,setEmail]=useState<string>(saved.email||'');const [purpose]=useState<string>(saved.purpose||'친구');const [relations,setRelations]=useState<string[]>(saved.relations||['친구']);const [relInput,setRelInput]=useState('');const [title,setTitle]=useState<string>(saved.title||'');const [wantEmail,setWantEmail]=useState(false);const [connectConsent,setConnectConsent]=useState(false);
-  const [leaveSheet,setLeaveSheet]=useState(false);const [returnSheet,setReturnSheet]=useState(false);
+  const [leaveSheet,setLeaveSheet]=useState(false);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [visitTags,setVisitTags]=useState<string[]>([]);const [popcorn,setPopcorn]=useState(false);const [quoteCopied,setQuoteCopied]=useState(false);
   const [visitBirthText,setVisitBirthText]=useState('');const [visitCalendar,setVisitCalendar]=useState<'solar'|'lunar'>('solar');const [visitMbti,setVisitMbti]=useState('');const [visitChart,setVisitChart]=useState<SajuChart|null>(null);const [opener,setOpener]=useState('');const [copied,setCopied]=useState(false);
@@ -223,19 +241,53 @@ function App(){
   useEffect(()=>{try{localStorage.setItem('blindfriend:connect',JSON.stringify({platform,handle,email,purpose,relations,title}))}catch{/* private mode */}},[platform,handle,email,purpose,relations,title]);
   useEffect(()=>{const p=parseBirth(birthText);if(!p)return;try{setZodiac(zodiacFor({year:+p.year,month:+p.month,day:+p.day,calendar,hour:null}))}catch{/* invalid date */}},[birthText,calendar]);
 
+  const [resume,setResume]=useState<{p:Progress;inPlace:boolean}|null>(null);
+  function resumeFrom(p:Progress){
+    const b=p.birth;let c:SajuChart|null=null;if(b){try{c=calculateSaju(b)}catch{/* broken */}}
+    setBirthText(p.birthText||'');setCalendar(p.calendar||'solar');setHour(p.hour||'');setGender(p.gender||'');setMbti(p.mbti||'');
+    setInterests(p.interests||[]);setCustomTags(p.customTags||[]);setDetail(p.detail||'');
+    if(p.platform)setPlatform(p.platform);if(p.handle)setHandle(p.handle);if(p.relations?.length)setRelations(p.relations);if(p.title)setTitle(p.title);
+    let st=p.stage;
+    if(b&&c){setBirth(b);setChart(c);setZodiac(zodiacFor(b));}
+    if(st==='card'||st==='connect'){
+      if(!(b&&c&&p.profileId))st=b&&c?'interests':'birth';
+      else{setProfileId(p.profileId);const m:SavedMe={profileId:p.profileId,birth:b,chart:c,gender:p.gender,mbti:p.mbti,zodiac:zodiacFor(b),interests:p.interests||[],savedAt:Date.now()};
+        try{localStorage.setItem(ME_KEY,JSON.stringify(m));localStorage.setItem(`blindfriend:${p.profileId}`,JSON.stringify({chart:c,gender:m.gender,mbti:m.mbti,zodiac:m.zodiac,shareId:p.profileId,interests:m.interests}));}catch{/* ignore */}
+        setMe(m);if(location.pathname!==`/c/${p.profileId}`)history.replaceState({},'',`/c/${p.profileId}`);}
+    }
+    if(st!=='card'&&st!=='connect'&&location.pathname!=='/')history.replaceState({},'','/');
+    setStage(st);track('이어서 하기',{'단계':st});
+  }
+  // 처음 열 때: 하던 게 있으면 이어서 할지 묻는다 (내 카드 주소면 바로 이어서)
   useEffect(()=>{
-    try{const raw=sessionStorage.getItem('blindfriend:draft');const d=raw?JSON.parse(raw):null;
-      if(d&&d.leaving&&d.profileId&&d.profileId===pathShareId&&d.chart){setChart(d.chart);setBirth(d.birth||null);setGender(d.gender||'');setMbti(d.mbti||'');setZodiac(d.zodiac||'');setInterests(d.interests||[]);setProfileId(d.profileId);setStage('connect');setReturnSheet(true);sessionStorage.setItem('blindfriend:draft',JSON.stringify({...d,leaving:false}));}
-    }catch{/* ignore */}
-    const onVis=()=>{if(document.visibilityState!=='visible')return;try{const d=JSON.parse(sessionStorage.getItem('blindfriend:draft')||'null');if(d?.leaving){setReturnSheet(true);sessionStorage.setItem('blindfriend:draft',JSON.stringify({...d,leaving:false}));}}catch{/* ignore */}};
-    document.addEventListener('visibilitychange',onVis);return()=>document.removeEventListener('visibilitychange',onVis);
+    const p=loadProgress();if(!p)return;
+    if(p.visitId&&p.visitId===pathShareId&&p.visitBirthText&&!RESUMABLE.includes(p.stage)){setVisitBirthText(p.visitBirthText);setVisitCalendar(p.visitCalendar||'solar');setVisitMbti(p.visitMbti||'');setVisitTags(p.visitTags||[]);setStage('visit-birth');return;}
+    if(!RESUMABLE.includes(p.stage))return;
+    if(own&&p.profileId===pathShareId){resumeFrom(p);setResume({p,inPlace:true});return;}
+    if(own)return;
+    setResume({p,inPlace:false});
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
+  // 다른 앱(X·인스타)에 다녀와서 같은 화면으로 돌아왔을 때
+  useEffect(()=>{
+    const onVis=()=>{if(document.visibilityState!=='visible')return;const p=loadProgress();if(p?.leaving){saveProgress({...p,leaving:false});setResume({p,inPlace:true});}};
+    document.addEventListener('visibilitychange',onVis);return()=>document.removeEventListener('visibilitychange',onVis);
+  },[]);
+  // 입력이 바뀔 때마다 저장
+  useEffect(()=>{
+    if(stage==='underage'){clearProgress();return;}
+    const prev=loadProgress();
+    if(stage==='visit-birth'){saveProgress({...(prev||{stage:'landing',birthText:'',calendar:'solar',hour:'',gender:'',mbti:'',interests:[],customTags:[],detail:'',birth:null,profileId:'',platform,handle,relations,title}),at:Date.now(),visitId:pathShareId,visitBirthText,visitCalendar,visitMbti,visitTags});return;}
+    if(!RESUMABLE.includes(stage)&&stage!=='after-share')return;
+    saveProgress({...(prev||{}),at:Date.now(),stage,birthText,calendar,hour,gender,mbti,interests,customTags,detail,birth,profileId,platform,handle,relations,title,leaving:prev?.leaving&&stage==='connect'?prev.leaving:false});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[stage,birthText,calendar,hour,gender,mbti,interests,customTags,detail,birth,profileId,platform,handle,relations,title,visitBirthText,visitCalendar,visitMbti,visitTags]);
   function leaveForId(){
-    try{sessionStorage.setItem('blindfriend:draft',JSON.stringify({leaving:true,profileId,birth,chart,gender,mbti,zodiac,interests}));}catch{/* ignore */}
+    const p=loadProgress();if(p)saveProgress({...p,at:Date.now(),leaving:true});
     track('아이디 확인하러 나감',{'플랫폼':platform==='x'?'X':'인스타그램'});setLeaveSheet(false);
     window.open(platform==='x'?'https://x.com/home':'https://www.instagram.com/accounts/edit/','_blank','noopener');
   }
+  function pickPlatform(k:Platform){setPlatform(k);setShareSheet(false);track('공유 채널 선택',{'채널':k==='x'?'X':'인스타 스토리'});if(stage!=='connect'){track('신청서 열기');go('connect');}}
   function go(next:Stage){setStage(next);}
   function submitBirth(){
     const p=parseBirth(birthText);if(!p)return setError('생년월일 8자리를 입력해 주세요. 예) 1999. 02. 20');
@@ -256,7 +308,7 @@ function App(){
     return `${location.origin}/c/${id}?${q}`;
   }
   async function share(kind:'x'|'instagram'){
-    if(!chart||!profileId)return;setError('');track('공유 채널 선택',{'채널':kind==='x'?'X':'인스타 스토리'});
+    if(!chart||!profileId)return;setError('');
     const t=title.trim().slice(0,20);const tags=[...interests,...relations.filter(x=>!interests.includes(x)&&x!=='친구')].slice(0,5);
     const url=shareUrl({chart,gender,mbti,zodiac,interests,relations,title:t},profileId);
     const yong=yongElement(chart);const post=buildSharePost({dayMaster:chart.dayMaster,zodiac,mbti,interests:tags,yong,language,title:t});
@@ -266,7 +318,7 @@ function App(){
       if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share(payload);
       else if(kind==='instagram'){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();window.open('https://www.instagram.com/','_blank','noopener');}
       else window.open(`https://x.com/intent/post?text=${encodeURIComponent(post.text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
-      setShareSheet(false);go('after-share');track('신청서 공유 완료',{'채널':kind==='x'?'X':'인스타 스토리'});
+      go('after-share');track('신청서 공유 완료',{'채널':kind==='x'?'X':'인스타 스토리'});
     }catch(e){if(!(e instanceof Error&&e.name==='AbortError'))setError('공유를 완료하지 못했어요. 다시 시도해 주세요.');}
   }
   async function paste(){try{const t=await navigator.clipboard.readText();setHandle(handleFrom(t));track('아이디 붙여넣기');}catch{setError('붙여넣기를 허용해 주세요. 직접 입력해도 돼요.');}}
@@ -275,7 +327,7 @@ function App(){
     if(!chart||!birth)return setError('내 카드를 먼저 만들어 주세요.');
     if(!backendConfigured||!supabase){setNotice('메일 알림은 곧 열려요. 열리면 다시 신청해 주세요.');return;}
     setBusy(true);
-    try{const {data,error:invokeError}=await supabase.functions.invoke('random-connect',{body:{platform,handle:h,email,purpose:relations[0]||purpose,birth,mbti,gender,interests:[...relations,...interests],consent:connectConsent}});if(invokeError)throw invokeError;track('랜덤 연결 신청 완료',{'플랫폼':platform==='x'?'X':'인스타그램','찾는 사이':purpose});try{sessionStorage.removeItem('blindfriend:draft')}catch{/* ignore */};setNotice(data?.matched?(data?.message||'서로 연결을 신청한 친구가 있어 두 분께 메일을 보냈어요.'):interests.length?`신청했어요. 장르가 ${Math.max(1,interests.length-2)}개 이상 겹치는 친구가 신청하면 두 분께 메일을 보낼게요.`:'신청했어요. 잘 맞는 친구도 신청하면 두 분께 메일을 보낼게요.');go('after-share');}
+    try{const {data,error:invokeError}=await supabase.functions.invoke('random-connect',{body:{platform,handle:h,email,purpose:relations[0]||purpose,birth,mbti,gender,interests:[...relations,...interests],consent:connectConsent}});if(invokeError)throw invokeError;track('랜덤 연결 신청 완료',{'플랫폼':platform==='x'?'X':'인스타그램','찾는 사이':purpose});setNotice(data?.matched?(data?.message||'서로 연결을 신청한 친구가 있어 두 분께 메일을 보냈어요.'):interests.length?`신청했어요. 장르가 ${Math.max(1,interests.length-2)}개 이상 겹치는 친구가 신청하면 두 분께 메일을 보낼게요.`:'신청했어요. 잘 맞는 친구도 신청하면 두 분께 메일을 보낼게요.');go('after-share');}
     catch(e){setError(e instanceof Error?e.message:'신청하지 못했어요. 다시 시도해 주세요.');}
     finally{setBusy(false);}
   }
@@ -345,7 +397,7 @@ function App(){
   if(stage==='loading')view=<Screen><div className="loading"><div className="loading-ring">{elementOrder.map((e,i)=><span key={e} style={{transform:`rotate(${i*72}deg) translateY(-84px) rotate(${-i*72}deg)`}}><Orb color={colors[e]} size={40} bounce={i*.2}/></span>)}<b>合</b></div><h2>내 카드<br/>만드는 중</h2></div></Screen>;
   if(stage==='card'&&chart){
     const el=stemElement(chart.dayMaster);
-    view=<Screen tint bottom={<>{err}<button className="btn primary" onClick={()=>{track('신청서 열기');go('connect');}}>트친소 신청서 만들기</button></>}>
+    view=<Screen tint bottom={<>{err}<button className="btn primary" onClick={()=>{track('공유하고 친구 찾기 누름');setShareSheet(true);}}>공유하고 친구 찾기</button></>}>
       <section className="hero-card">
         <span className="meta">{birth?`${birth.year}.${String(birth.month).padStart(2,'0')}.${String(birth.day).padStart(2,'0')}`:''} · {pillarHanja(chart.pillars.day)}일주</span>
         <Orb color={colors[el]} size={88} bounce={0}/>
@@ -366,10 +418,9 @@ function App(){
     const relOptions=[...new Set([...RELATIONS,...relations])];
     const addRel=()=>{const v=relInput.trim().replace(/^#/,'').slice(0,10);if(v){if(!relations.includes(v)&&relations.length<3)setRelations(o=>[...o,v]);setRelInput('');}};
     view=<Screen top={<header className="topbar"><button className="icon-btn" aria-label="뒤로" onClick={()=>go('card')}>‹</button></header>} bottom={<>{err}{notice&&<p className="notice">{notice}</p>}<button className="btn primary" disabled={busy||!!formIssue} onClick={()=>void generate()}>{busy?'만드는 중…':formIssue||'신청서 생성하기'}</button></>}>
-      <Title t="트친소 신청서" sub="내가 쓴 대로 공유 이미지가 만들어져요"/>
+      <Title t="트친소 신청서" sub={<>{platform==='x'?'X 피드':'인스타 스토리'}에 올릴 이미지가 내가 쓴 대로 만들어져요 <button className="link-blue sm plain-btn inline" onClick={()=>setShareSheet(true)}>바꾸기</button></>}/>
       <section className="form-card">
-        <div className="acc-group"><span className="num-label"><em>1</em>어디서 연락받을까요?</span>
-          <div className="seg-sm" role="tablist">{(['x','instagram'] as Platform[]).map(p=><button key={p} role="tab" aria-selected={platform===p} className={platform===p?'on':''} onClick={()=>setPlatform(p)}>{p==='x'?'X':'인스타그램'}</button>)}</div>
+        <div className="acc-group"><span className="num-label"><em>1</em>연락받을 {pf} 아이디</span>
           <div className="input-wrap"><input className="input white" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="in-btn" onClick={()=>void paste()}>붙여넣기</button></div>
           <button className="link-blue sm plain-btn" onClick={()=>setLeaveSheet(true)}>아이디가 기억 안 나요? {pf}에서 확인하기 ›</button></div>
         <hr className="acc-div"/>
@@ -430,11 +481,11 @@ function App(){
     {stage==='landing'||stage==='visit'?<select className="lang" aria-label="Language" value={language} onChange={e=>{const next=e.target.value as Language;setLanguage(next);localStorage.setItem('blindfriend:language',next);document.documentElement.lang=next;}}><option value="ko">한국어</option><option value="en">EN</option><option value="ja">日本語</option></select>:null}
     {ageGate&&<div className="backdrop" onClick={()=>setAgeGate(false)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><Title t="만 19세 이상인가요?" sub="19세 이상만 이용할 수 있어요"/><div className="stack8"><button className="btn primary" onClick={()=>{track('19세 확인 응답',{'응답':'예'});setAgeGate(false);go('birth');}}>네, 19세 이상이에요</button><button className="btn text" onClick={()=>{track('19세 확인 응답',{'응답':'아니요'});stopAnalytics();setAgeGate(false);go('underage');}}>아니요</button></div></section></div>}
     {shareSheet&&<div className="backdrop" onClick={()=>setShareSheet(false)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><h2 className="sheet-title">어디에 공유할까요?</h2>
-      <div className="stack8"><button className="share-row" onClick={()=>void share('x')}><span className="badge x"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.9 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg></span><span className="share-text"><b>X에 올리기</b><small>X가 열리고 카드 이미지가 바로 첨부돼요</small></span><span className="chev">›</span></button>
-      <button className="share-row" onClick={()=>void share('instagram')}><span className="badge ig"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1.3" fill="#fff"/></svg></span><span className="share-text"><b>인스타 스토리</b><small>카드가 저장되고 인스타가 열려요</small></span><span className="chev">›</span></button>
+      <div className="stack8"><button className="share-row" onClick={()=>pickPlatform('x')}><span className="badge x"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.9 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg></span><span className="share-text"><b>X에 올리기</b><small>신청서를 쓰면 피드 이미지가 첨부돼요</small></span><span className="chev">›</span></button>
+      <button className="share-row" onClick={()=>pickPlatform('instagram')}><span className="badge ig"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1.3" fill="#fff"/></svg></span><span className="share-text"><b>인스타 스토리</b><small>신청서를 쓰면 스토리 이미지가 저장돼요</small></span><span className="chev">›</span></button>
       <button className="btn text" onClick={()=>setShareSheet(false)}>닫기</button></div></section></div>}
     {leaveSheet&&<div className="backdrop" onClick={()=>setLeaveSheet(false)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><Title t={<>정보를 저장해둘게요.<br/>다녀오세요!</>} sub={<>{platform==='x'?'X':'인스타'} 프로필에서 @아이디를 확인하고<br/>이 화면으로 돌아오면 이어서 채울 수 있어요</>}/><div className="stack8"><button className="btn primary" onClick={leaveForId}>{platform==='x'?'X':'인스타그램'} 열기</button><button className="btn text" onClick={()=>setLeaveSheet(false)}>닫기</button></div></section></div>}
-    {returnSheet&&<div className="backdrop" onClick={()=>setReturnSheet(false)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><div className="return-head"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={48} bounce={0}/><Title t="돌아오셨군요!" sub="이어서 내용을 채워볼까요?"/></div><div className="stack8"><button className="btn primary" onClick={()=>{setReturnSheet(false);if(stage!=='connect')go('connect');window.setTimeout(()=>(document.querySelector('input[aria-label="SNS 아이디"]') as HTMLInputElement|null)?.focus(),250);}}>연결 신청하기</button><button className="btn secondary" onClick={()=>{setReturnSheet(false);go('card');setShareSheet(true);}}>다시 공유하기</button></div></section></div>}
+    {resume&&<div className="backdrop" onClick={()=>setResume(null)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><div className="return-head"><Orb color={colors[(()=>{try{return resume.p.birth?stemElement(calculateSaju(resume.p.birth).dayMaster):'수'}catch{return '수'}})()]} size={48} bounce={0}/><Title t="돌아오셨군요!" sub={resume.p.stage==='connect'?'쓰던 신청서를 이어서 채워볼까요?':'하던 곳부터 이어서 할까요?'}/></div><div className="stack8"><button className="btn primary" onClick={()=>{const r=resume;setResume(null);if(!r.inPlace)resumeFrom(r.p);if(r.p.stage==='connect')window.setTimeout(()=>{const el=document.querySelector(`input[aria-label="${handleFrom(r.p.handle||'')?'신청서 제목':'SNS 아이디'}"]`) as HTMLInputElement|null;el?.focus();},300);}}>이어서 하기</button><button className="btn text" onClick={()=>{track('이어서 하기 안 함');setResume(null);}}>{resume.inPlace?'닫기':stage==='visit'?'친구 카드 먼저 볼게요':'처음부터 할게요'}</button></div></section></div>}
     {popcorn&&overlapTags.length>0&&matchSummary&&<div className="backdrop center" onClick={()=>setPopcorn(false)}><section className="overlap-modal" role="dialog" aria-modal="true" aria-label="겹장르 발생" onClick={e=>e.stopPropagation()}>
       <div className="burst" aria-hidden="true">{Array.from({length:12},(_,i)=><i key={i} style={{'--a':`${i*30}deg`,'--c':Object.values(colors)[i%5],'--d':`${(i%3)*40}ms`} as React.CSSProperties}/>)}<div className="pair"><Orb color={colors[stemElement(shared!.chart.dayMaster)]} size={56} bounce={0}/><Orb color={colors[stemElement(visitChart!.dayMaster)]} size={56} bounce={.3}/></div></div>
       <span className="ov-eyebrow">겹장르 발생!</span>
