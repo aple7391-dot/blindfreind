@@ -40,7 +40,7 @@ const EL_INK: Record<string, string> = { 목: '#1FA463', 화: '#F0522F', 토: '#
  */
 export async function makeShareCard(chart: SajuChart, _character: string, format: Format = 'feed', _handle = '', zodiac = '', mbti = '', language: Language = 'ko', _interests: string[] = [], yong = '', _title = ''): Promise<File> {
   const story = format === 'story';
-  const W = story ? 1080 : 1200, H = story ? 1920 : 1500;
+  const W = story ? 1080 : 1200, H = story ? 1920 : 630; // X 피드는 링크 미리보기(OG)와 같은 가로형 1200×630
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -52,7 +52,7 @@ export async function makeShareCard(chart: SajuChart, _character: string, format
   const myColor = ELEMENT_COLOR[elementOfStem(chart.dayMaster) || '수'] || BLUE;
   const S = story
     ? { X: 90, top: 330, badge: 48, head: 104, line: 80, foot: 42, brand: 36, bottom: H - 340 }
-    : { X: 96, top: 170, badge: 48, head: 112, line: 88, foot: 42, brand: 36, bottom: H - 110 };
+    : { X: 72, top: 44, badge: 30, head: 66, line: 46, foot: 30, brand: 26, bottom: H - 48 };
   const maxW = W - S.X * 2;
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
@@ -62,17 +62,17 @@ export async function makeShareCard(chart: SajuChart, _character: string, format
   ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(t.badge, S.X + S.badge * 0.6, S.top + bh / 2 + 2); ctx.textBaseline = 'alphabetic';
   // 머리말 두 줄
   ctx.font = `800 ${S.head}px ${SANS}`; ctx.fillStyle = INK;
-  let y = S.top + bh + S.head * 1.5;
-  for (const l of matchHeader(language)) { ctx.fillText(l, S.X - 4, y); y += S.head * 1.22; }
-  y += S.line * 0.55;
+  let y = S.top + bh + S.head * (story ? 1.5 : 1.35);
+  for (const l of story ? matchHeader(language) : [matchHeader(language).join(' ')]) { ctx.fillText(l, S.X - 4, y); y += S.head * 1.22; }
+  y += story ? S.line * 0.55 : S.line * 0.05;
   // + 잘 맞는 사람 (줄마다 흰 카드, 사주 기운 글자는 그 색으로)
   const plusW = S.line * 0.95;
   for (const it of items) {
     let size = S.line; ctx.font = `800 ${size}px ${SANS}`;
     while (size > 56 && ctx.measureText(it.text).width > maxW - plusW - S.line * 0.7) { size -= 4; ctx.font = `800 ${size}px ${SANS}`; }
-    const ch = size * 1.9;
-    rr(ctx, S.X, y, maxW, ch, 28, '#FFFFFF');
-    ctx.strokeStyle = '#E5E8EB'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(S.X, y, maxW, ch, 28); ctx.stroke();
+    const ch = size * 1.9, cw = story ? maxW : S.line * 0.4 + plusW + ctx.measureText(it.text).width + S.line * 0.7, cr = story ? 28 : 22;
+    rr(ctx, S.X, y, cw, ch, cr, '#FFFFFF');
+    ctx.strokeStyle = '#E5E8EB'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(S.X, y, cw, ch, cr); ctx.stroke();
     const base = y + ch / 2 + size * 0.36;
     ctx.fillStyle = BLUE; ctx.fillText('+', S.X + S.line * 0.4, base);
     let x = S.X + S.line * 0.4 + plusW;
@@ -82,10 +82,10 @@ export async function makeShareCard(chart: SajuChart, _character: string, format
         ctx.fillStyle = color; ctx.fillText(part, x, base); x += ctx.measureText(part).width;
       }
     } else { ctx.fillStyle = INK; ctx.fillText(it.text, x, base); }
-    y += ch + 24;
+    y += ch + (story ? 24 : 16);
   }
   // 아래: 링크 안내 한 줄 + 서비스명 (작게), 오른쪽에 나와 물음표 캐릭터
-  const r = story ? 70 : 76;
+  const r = story ? 70 : 58;
   drawOrb(ctx, W - S.X - r * 2.6, S.bottom - r, r, myColor);
   ctx.beginPath(); ctx.arc(W - S.X - r, S.bottom - r, r, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
   ctx.setLineDash([12, 10]); ctx.lineWidth = 5; ctx.strokeStyle = '#C3C8D2'; ctx.stroke(); ctx.setLineDash([]);
