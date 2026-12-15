@@ -214,3 +214,5 @@ html{scroll-padding-bottom:120px}
 .mail-opt>.check{font-size:16px;line-height:1.45}
 .input-wrap .input[aria-label="신청서 제목"]{padding-right:64px}
 .plain-btn.inline{display:inline;margin-left:4px;vertical-align:baseline}
+.input-wrap.at .input{padding-left:38px}
+.at-mark{position:absolute;left:18px;top:50%;transform:translateY(-50%);font-size:17px;font-weight:600;color:var(--ink,#191F28);pointer-events:none}

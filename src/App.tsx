@@ -229,7 +229,7 @@ function App(){
   const [focus,setFocus]=useState<number[]>([0,1,2]);
   const [shareSheet,setShareSheet]=useState(false);
   const saved=(()=>{try{return JSON.parse(localStorage.getItem('blindfriend:connect')||'{}')}catch{return {}}})();
-  const [platform,setPlatform]=useState<Platform>(saved.platform||'x');const [handle,setHandle]=useState<string>(saved.handle||'');const [email,setEmail]=useState<string>(saved.email||'');const [purpose]=useState<string>(saved.purpose||'친구');const [relations,setRelations]=useState<string[]>(saved.relations||['친구']);const [relInput,setRelInput]=useState('');const [title,setTitle]=useState<string>(saved.title||'');const [wantEmail,setWantEmail]=useState(false);const [connectConsent,setConnectConsent]=useState(false);
+  const [platform,setPlatform]=useState<Platform>(saved.platform||'x');const [handle,setHandle]=useState<string>(String(saved.handle||'').replace(/^\s*@+/,''));const [email,setEmail]=useState<string>(saved.email||'');const [purpose]=useState<string>(saved.purpose||'친구');const [relations,setRelations]=useState<string[]>(saved.relations||['친구']);const [relInput,setRelInput]=useState('');const [title,setTitle]=useState<string>(saved.title||'');const [wantEmail,setWantEmail]=useState(false);const [connectConsent,setConnectConsent]=useState(false);
   const [leaveSheet,setLeaveSheet]=useState(false);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [visitTags,setVisitTags]=useState<string[]>([]);const [popcorn,setPopcorn]=useState(false);const [quoteCopied,setQuoteCopied]=useState(false);
@@ -247,7 +247,7 @@ function App(){
     const b=p.birth;let c:SajuChart|null=null;if(b){try{c=calculateSaju(b)}catch{/* broken */}}
     setBirthText(p.birthText||'');setCalendar(p.calendar||'solar');setHour(p.hour||'');setGender(p.gender||'');setMbti(p.mbti||'');
     setInterests(p.interests||[]);setCustomTags(p.customTags||[]);setDetail(p.detail||'');
-    if(p.platform)setPlatform(p.platform);if(p.handle)setHandle(p.handle);if(p.relations?.length)setRelations(p.relations);if(p.title)setTitle(p.title);
+    if(p.platform)setPlatform(p.platform);if(p.handle)setHandle(p.handle.replace(/^\s*@+/,''));if(p.relations?.length)setRelations(p.relations);if(p.title)setTitle(p.title);
     let st=p.stage;
     if(b&&c){setBirth(b);setChart(c);setZodiac(zodiacFor(b));}
     if(st==='card'||st==='connect'){
@@ -422,7 +422,7 @@ function App(){
       <Title t="트친소 신청서" sub={<>{platform==='x'?'이미지엔 나랑 잘 맞는 사람이, X 글엔 제목과 키워드가 들어가요':'스토리 이미지엔 나랑 잘 맞는 사람이 들어가요'} <button className="link-blue sm plain-btn inline" onClick={()=>setShareSheet(true)}>바꾸기</button></>}/>
       <section className="form-card">
         <div className="acc-group"><span className="num-label"><em>1</em>연락받을 {pf} 아이디</span>
-          <div className="input-wrap"><input className="input white" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="in-btn" onClick={()=>void paste()}>붙여넣기</button></div>
+          <div className="input-wrap at"><span className="at-mark" aria-hidden="true">@</span><input className="input white" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="아이디" value={handle} onChange={e=>setHandle(e.target.value.replace(/^\s*@+/,''))}/><button className="in-btn" onClick={()=>void paste()}>붙여넣기</button></div>
           <button className="link-blue sm plain-btn" onClick={()=>setLeaveSheet(true)}>아이디가 기억 안 나요? {pf}에서 확인하기 ›</button></div>
         <hr className="acc-div"/>
         <div className="acc-group"><span className="num-label"><em>2</em>어떤 사이를 찾아요?</span>
