@@ -189,6 +189,7 @@ function handleFrom(text:string){const t=text.trim();const m=t.match(/(?:x\.com|
  *  70~77점  → 나쁘지 않은 친구 발견 (약 37%)
  *  69점 이하 → 꼭 연락해야 할까요? (약 14%) */
 export function scoreTier(n:number){return n>=83?'놓치면 후회해요!':n>=78?'환상의 짝꿍 찾았다':n>=70?'나쁘지 않은 친구 발견':'꼭 연락해야 할까요?';}
+type Preview={kind:'x'|'instagram';file:File;src:string;text:string;url:string};
 const ME_KEY='blindfriend:me';
 type SavedMe={profileId:string;birth:BirthInput;chart:SajuChart;gender:string;mbti:string;zodiac:string;interests:string[];savedAt:number};
 function loadMe():SavedMe|null{try{const d=JSON.parse(localStorage.getItem(ME_KEY)||'null');return d?.profileId&&d?.chart?d:null;}catch{return null;}}
@@ -230,7 +231,7 @@ function App(){
   const [shareSheet,setShareSheet]=useState(false);
   const saved=(()=>{try{return JSON.parse(localStorage.getItem('blindfriend:connect')||'{}')}catch{return {}}})();
   const [platform,setPlatform]=useState<Platform>(saved.platform||'x');const [handle,setHandle]=useState<string>(String(saved.handle||'').replace(/^\s*@+/,''));const [email,setEmail]=useState<string>(saved.email||'');const [purpose]=useState<string>(saved.purpose||'친구');const [relations,setRelations]=useState<string[]>(saved.relations||['친구']);const [relInput,setRelInput]=useState('');const [title,setTitle]=useState<string>(saved.title||'');const [wantEmail,setWantEmail]=useState(false);const [connectConsent,setConnectConsent]=useState(false);
-  const [leaveSheet,setLeaveSheet]=useState(false);
+  const [leaveSheet,setLeaveSheet]=useState(false);const [preview,setPreview]=useState<Preview|null>(null);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [visitTags,setVisitTags]=useState<string[]>([]);const [popcorn,setPopcorn]=useState(false);const [quoteCopied,setQuoteCopied]=useState(false);
   const [visitBirthText,setVisitBirthText]=useState('');const [visitCalendar,setVisitCalendar]=useState<'solar'|'lunar'>('solar');const [visitMbti,setVisitMbti]=useState('');const [visitChart,setVisitChart]=useState<SajuChart|null>(null);const [opener,setOpener]=useState('');const [copied,setCopied]=useState(false);
@@ -308,18 +309,27 @@ function App(){
     const q=new URLSearchParams({name:characterNames[p.chart.dayMaster]||'',day:stemNames[p.chart.dayMaster]||p.chart.dayMaster,zodiac:p.zodiac||'',mbti:p.mbti||'',profile:JSON.stringify({chart:p.chart,gender:p.gender,mbti:p.mbti,zodiac:p.zodiac,interests:p.interests,relations:p.relations,title:p.title,shareId:id})});
     return `${location.origin}/c/${id}?${q}`;
   }
-  async function share(kind:'x'|'instagram'){
-    if(!chart||!profileId)return;setError('');
-    const t=title.trim().slice(0,20);const tags=[...interests,...relations.filter(x=>!interests.includes(x)&&x!=='친구')].slice(0,5);
-    const url=shareUrl({chart,gender,mbti,zodiac,interests,relations,title:t},profileId);
-    const yong=yongElement(chart);const post=buildSharePost({dayMaster:chart.dayMaster,zodiac,mbti,interests:tags,yong,language,title:t});
+  /** 공유 전에 실제 이미지·글을 먼저 보여줘요 (12/15). 공유 버튼은 미리보기 안에서 눌러 iOS 공유 시트가 막히지 않게. */
+  async function openPreview(kind:'x'|'instagram'){
+    if(!chart||!profileId)return;setError('');setBusy(true);
     try{
+      const t=title.trim().slice(0,20);const tags=[...interests,...relations.filter(x=>!interests.includes(x)&&x!=='친구')].slice(0,5);
+      const url=shareUrl({chart,gender,mbti,zodiac,interests,relations,title:t},profileId);
+      const yong=yongElement(chart);const post=buildSharePost({dayMaster:chart.dayMaster,zodiac,mbti,interests:tags,yong,language,title:t});
       const file=await makeShareCard(chart,characterNames[chart.dayMaster]||'',kind==='instagram'?'story':'feed','',zodiac,mbti,language,tags,yong,t);
-      const payload=kind==='instagram'?{files:[file]}:{files:[file],text:post.text,url};
+      const next={kind,file,src:URL.createObjectURL(file),text:post.text,url};
+      setPreview(old=>{if(old)URL.revokeObjectURL(old.src);return next;});track('신청서 미리보기',{'채널':kind==='x'?'X':'인스타 스토리'});
+    }catch{setError('이미지를 만들지 못했어요. 다시 시도해 주세요.');}
+    finally{setBusy(false);}
+  }
+  async function sendShare(p:Preview){
+    setError('');const {kind,file,text,url}=p;
+    try{
+      const payload=kind==='instagram'?{files:[file]}:{files:[file],text,url};
       if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share(payload);
-      else if(kind==='instagram'){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();window.open('https://www.instagram.com/','_blank','noopener');}
-      else window.open(`https://x.com/intent/post?text=${encodeURIComponent(post.text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
-      go('after-share');track('신청서 공유 완료',{'채널':kind==='x'?'X':'인스타 스토리'});
+      else if(kind==='instagram'){const a=document.createElement('a');a.href=p.src;a.download=file.name;a.click();window.open('https://www.instagram.com/','_blank','noopener');}
+      else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
+      setPreview(null);go('after-share');track('신청서 공유 완료',{'채널':kind==='x'?'X':'인스타 스토리'});
     }catch(e){if(!(e instanceof Error&&e.name==='AbortError'))setError('공유를 완료하지 못했어요. 다시 시도해 주세요.');}
   }
   async function paste(){try{const t=await navigator.clipboard.readText();setHandle(handleFrom(t));track('아이디 붙여넣기');}catch{setError('붙여넣기를 허용해 주세요. 직접 입력해도 돼요.');}}
@@ -328,7 +338,7 @@ function App(){
     if(!chart||!birth)return setError('내 카드를 먼저 만들어 주세요.');
     if(!backendConfigured||!supabase){setNotice('메일 알림은 곧 열려요. 열리면 다시 신청해 주세요.');return;}
     setBusy(true);
-    try{const {data,error:invokeError}=await supabase.functions.invoke('random-connect',{body:{platform,handle:h,email,purpose:relations[0]||purpose,birth,mbti,gender,interests:[...relations,...interests],consent:connectConsent}});if(invokeError)throw invokeError;track('랜덤 연결 신청 완료',{'플랫폼':platform==='x'?'X':'인스타그램','찾는 사이':purpose});setNotice(data?.matched?(data?.message||'서로 연결을 신청한 친구가 있어 두 분께 메일을 보냈어요.'):interests.length?`신청했어요. 장르가 ${Math.max(1,interests.length-2)}개 이상 겹치는 친구가 신청하면 두 분께 메일을 보낼게요.`:'신청했어요. 잘 맞는 친구도 신청하면 두 분께 메일을 보낼게요.');go('after-share');}
+    try{const {data,error:invokeError}=await supabase.functions.invoke('random-connect',{body:{platform,handle:h,email,purpose:relations[0]||purpose,birth,mbti,gender,interests:[...relations,...interests],consent:connectConsent}});if(invokeError)throw invokeError;track('랜덤 연결 신청 완료',{'플랫폼':platform==='x'?'X':'인스타그램','찾는 사이':purpose});setNotice(data?.matched?(data?.message||'서로 연결을 신청한 친구가 있어 두 분께 메일을 보냈어요.'):interests.length?`신청했어요. 장르가 ${Math.max(1,interests.length-2)}개 이상 겹치는 친구가 신청하면 두 분께 메일을 보낼게요.`:'신청했어요. 잘 맞는 친구도 신청하면 두 분께 메일을 보낼게요.');}
     catch(e){setError(e instanceof Error?e.message:'신청하지 못했어요. 다시 시도해 주세요.');}
     finally{setBusy(false);}
   }
@@ -338,7 +348,7 @@ function App(){
     if(formIssue)return setError(formIssue);setError('');
     track('신청서 생성',{'플랫폼':platform==='x'?'X':'인스타그램','사이 키워드 수':relations.length,'메일 알림':wantEmail,'제목 글자 수':title.trim().length});
     if(wantEmail)await submitConnect();
-    await share(platform==='x'?'x':'instagram');
+    await openPreview(platform==='x'?'x':'instagram');
   }
   function toggleRel(r:string){setRelations(o=>o.includes(r)?o.filter(x=>x!==r):o.length>=3?o:[...o,r]);}
   function submitVisit(){
@@ -433,15 +443,15 @@ function App(){
           <div className="input-wrap"><input className="input white" aria-label="신청서 제목" maxLength={20} enterKeyHint="done" placeholder={platform==='x'?'X 글 첫 줄에 들어가요':'링크 미리보기 제목이 돼요'} value={title} onChange={e=>setTitle(e.target.value.slice(0,20))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/><span className="count">{title.length}/20</span></div></div>
       </section>
       <section className="mail-opt">
-        <label className="check"><input type="checkbox" checked={wantEmail} onChange={e=>{setWantEmail(e.target.checked);track('메일 알림 선택',{'선택':e.target.checked});}}/><span className="box" aria-hidden="true"/>키워드가 3개 이상 겹치는 사람을<br/>메일로도 알려드릴까요?</label>
+        <label className="check"><input type="checkbox" checked={wantEmail} onChange={e=>{setWantEmail(e.target.checked);track('메일 알림 선택',{'선택':e.target.checked});}}/><span className="box" aria-hidden="true"/><span>키워드가 3개 이상 겹치는 사람을<br/>메일로도 알려드릴까요?</span></label>
         {wantEmail&&<><input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} aria-label="알림 받을 메일" placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/>
-          <label className="check plain"><input type="checkbox" checked={connectConsent} onChange={e=>setConnectConsent(e.target.checked)}/><span className="box" aria-hidden="true"/>개인정보 수집·이용 동의 (필수)<button className="link mute" onClick={e=>{e.preventDefault();track('개인정보 내용 보기');setDoc('privacy');}}>보기</button></label>
+          <label className="check plain"><input type="checkbox" checked={connectConsent} onChange={e=>setConnectConsent(e.target.checked)}/><span className="box" aria-hidden="true"/><span>개인정보 수집·이용 동의 (필수)</span><button className="link mute" onClick={e=>{e.preventDefault();track('개인정보 내용 보기');setDoc('privacy');}}>보기</button></label>
           <p className="hint">겹치는 사람이 생기면 서로의 SNS 아이디를 메일로 보내드려요</p></>}
       </section>
     </Screen>;
   }
   if(stage==='after-share'){
-    view=<Screen bottom={<><button className="btn primary" onClick={()=>void share(platform==='x'?'x':'instagram')}>다시 공유하기</button><button className="btn text" onClick={()=>go('connect')}>신청서 고치기</button></>}>
+    view=<Screen bottom={<><button className="btn primary" onClick={()=>void openPreview(platform==='x'?'x':'instagram')}>다시 공유하기</button><button className="btn text" onClick={()=>go('connect')}>신청서 고치기</button></>}>
       <div className="center-col"><div className="pair"><Orb color={colors[chart?stemElement(chart.dayMaster):'수']} size={64}/><Orb ask color="" size={64}/></div>
         <Title t={<>공유 완료!<br/>잘 맞는 친구를 기다려요</>} sub="누가 내 합을 확인하면 그 사람 화면에 점수가 떠요"/>{notice&&<p className="notice">{notice}</p>}</div>
     </Screen>;
@@ -484,6 +494,11 @@ function App(){
       <div className="stack8"><button className="share-row" onClick={()=>pickPlatform('x')}><span className="badge x"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.9 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg></span><span className="share-text"><b>X에 올리기</b><small>신청서를 쓰면 피드 이미지가 첨부돼요</small></span><span className="chev" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg></span></button>
       <button className="share-row" onClick={()=>pickPlatform('instagram')}><span className="badge ig"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1.3" fill="#fff"/></svg></span><span className="share-text"><b>인스타 스토리</b><small>신청서를 쓰면 스토리 이미지가 저장돼요</small></span><span className="chev" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg></span></button>
       <button className="btn text" onClick={()=>setShareSheet(false)}>닫기</button></div></section></div>}
+    {preview&&<div className="backdrop" onClick={()=>setPreview(null)}><section className="sheet preview-sheet" role="dialog" aria-modal="true" aria-label="신청서 미리보기" onClick={e=>e.stopPropagation()}><div className="handle"/>
+      <Title t="이렇게 올라가요" sub={preview.kind==='x'?'X 글과 이미지를 확인하고 올려 주세요':'스토리 이미지를 확인하고 올려 주세요'}/>
+      {preview.kind==='x'?<div className="pv-post"><p className="pv-text">{preview.text}</p><span className="pv-link">{location.host}/c/{profileId}</span><img className="pv-img" src={preview.src} alt="공유 이미지 미리보기"/></div>
+        :<img className="pv-img story" src={preview.src} alt="스토리 이미지 미리보기"/>}
+      <div className="stack8 pv-actions">{err}<button className="btn primary" onClick={()=>void sendShare(preview)}>{preview.kind==='x'?'X에 올리기':'인스타 스토리에 올리기'}</button><button className="btn text" onClick={()=>{track('신청서 고치기');setPreview(null);if(stage!=='connect')go('connect');}}>고치기</button></div></section></div>}
     {leaveSheet&&<div className="backdrop" onClick={()=>setLeaveSheet(false)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><Title t={<>정보를 저장해둘게요.<br/>다녀오세요!</>} sub={<>{platform==='x'?'X':'인스타'} 프로필에서 @아이디를 확인하고<br/>이 화면으로 돌아오면 이어서 채울 수 있어요</>}/><div className="stack8"><button className="btn primary" onClick={leaveForId}>{platform==='x'?'X':'인스타그램'} 열기</button><button className="btn text" onClick={()=>setLeaveSheet(false)}>닫기</button></div></section></div>}
     {resume&&<div className="backdrop" onClick={()=>setResume(null)}><section className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="handle"/><div className="return-head"><Orb color={colors[(()=>{try{return resume.p.birth?stemElement(calculateSaju(resume.p.birth).dayMaster):'수'}catch{return '수'}})()]} size={48} bounce={0}/><Title t="돌아오셨군요!" sub={resume.p.stage==='connect'?'쓰던 신청서를 이어서 채워볼까요?':'하던 곳부터 이어서 할까요?'}/></div><div className="stack8"><button className="btn primary" onClick={()=>{const r=resume;setResume(null);if(!r.inPlace)resumeFrom(r.p);if(r.p.stage==='connect')window.setTimeout(()=>{const el=document.querySelector(`input[aria-label="${handleFrom(r.p.handle||'')?'신청서 제목':'SNS 아이디'}"]`) as HTMLInputElement|null;el?.focus();},300);}}>이어서 하기</button><button className="btn text" onClick={()=>{track('이어서 하기 안 함');setResume(null);}}>{resume.inPlace?'닫기':stage==='visit'?'친구 카드 먼저 볼게요':'처음부터 할게요'}</button></div></section></div>}
     {popcorn&&overlapTags.length>0&&matchSummary&&<div className="backdrop center" onClick={()=>setPopcorn(false)}><section className="overlap-modal" role="dialog" aria-modal="true" aria-label="겹장르 발생" onClick={e=>e.stopPropagation()}>

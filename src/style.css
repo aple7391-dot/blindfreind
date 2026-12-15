@@ -216,3 +216,10 @@ html{scroll-padding-bottom:120px}
 .plain-btn.inline{display:inline;margin-left:4px;vertical-align:baseline}
 .input-wrap.at .input{padding-left:38px}
 .at-mark{position:absolute;left:18px;top:50%;transform:translateY(-50%);font-size:17px;font-weight:600;color:var(--ink,#191F28);pointer-events:none}
+.preview-sheet{max-height:94dvh;overflow-y:auto;gap:16px}
+.pv-post{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #E5E8EB;border-radius:16px}
+.pv-text{margin:0;white-space:pre-wrap;font-size:15px;line-height:1.5;word-break:keep-all}
+.pv-link{font-size:14px;color:var(--blue);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid #E5E8EB;background:#FFFDF8}
+.pv-img.story{width:auto;max-width:100%;max-height:56dvh;margin:0 auto}
+.pv-actions{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:#fff;padding:8px 0 4px}
