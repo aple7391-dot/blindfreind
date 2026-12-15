@@ -5,11 +5,9 @@ import {
   ELEMENT_COLOR,
   elementOfStem,
   STEM_NAMES,
-  headlineFor,
-
-  normalizeMbti,
+  matchHeader,
+  matchLines,
   sanitizeInterests,
-  shareTags,
   stemFromLabel,
 } from '../src/lib/sharePost.mjs';
 
@@ -52,21 +50,25 @@ function pill(text, bg, color, fontSize) {
   }, text);
 }
 
-export function shareCardElement({ dayMaster, mbti, interests, title }) {
+const EL_INK = { 목: '#1FA463', 화: '#F0522F', 토: '#E0A800', 금: '#6B7684', 수: '#3366FF' };
+/** 링크 미리보기 1200×630: 공유 이미지와 같은 "저는 이런 사람이랑 잘 맞아요" + 두 줄. 제목은 og:title로. */
+export function shareCardElement({ dayMaster, mbti, zodiac, yong }) {
   const stem = stemFromLabel(dayMaster);
-  const type = normalizeMbti(mbti);
-  const tags = shareTags(interests).slice(0, 4);
-  const headline = (typeof title === 'string' && title.replace(/[<>]/g, '').trim().slice(0, 20)) || headlineFor(interests, 'ko');
-  const subs = [];
+  const lines = matchLines(yong || '', mbti, zodiac || '');
   const color = ELEMENT_COLOR[elementOfStem(stem) || '수'] || '#4C7DFF';
   const eye = () => h('div', { style: { width: 26, height: 26, borderRadius: 13, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { style: { width: 13, height: 13, borderRadius: 7, background: '#191F28' } }));
-  // 링크 미리보기는 X가 1.91:1로 고정해요. 한 문장을 가장 크게, 보조 1줄, 태그.
-  return h('div', { style: { width: 1200, height: 630, display: 'flex', flexDirection: 'column', background: '#FFFDF8', padding: '56px 72px', color: '#191F28', fontFamily: 'Pretendard', position: 'relative' } },
+  const lineEl = (l) => {
+    const parts = l.kind === 'saju' && l.element && l.text.includes(l.element)
+      ? [l.text.slice(0, l.text.indexOf(l.element)), l.element, l.text.slice(l.text.indexOf(l.element) + 1)] : [l.text];
+    return h('div', { key: l.kind, style: { display: 'flex', alignItems: 'center', padding: '14px 28px', borderRadius: 22, background: '#fff', border: '3px solid #E5E8EB', fontSize: 50, fontWeight: 700, alignSelf: 'flex-start' } },
+      h('span', { style: { color: '#3366FF', marginRight: 18 } }, '+'),
+      ...parts.map((p, i) => h('span', { key: i, style: { color: parts.length === 3 && i === 1 ? (EL_INK[l.element] || '#191F28') : '#191F28', whiteSpace: 'pre' } }, p)));
+  };
+  return h('div', { style: { width: 1200, height: 630, display: 'flex', flexDirection: 'column', background: '#FFFDF8', padding: '52px 72px', color: '#191F28', fontFamily: 'Pretendard', position: 'relative' } },
     h('div', { style: { display: 'flex' } }, h('div', { style: { display: 'flex', padding: '10px 22px', borderRadius: 999, background: '#3366FF', color: '#fff', fontSize: 32, fontWeight: 700 } }, '#트친소')),
-    h('div', { style: { marginTop: 28, fontSize: 92, fontWeight: 700, lineHeight: 1.15, letterSpacing: -2, maxWidth: 860, display: 'flex', wordBreak: 'keep-all' } }, headline),
-    subs[0] ? h('div', { style: { marginTop: 22, fontSize: 40, fontWeight: 700, color: '#4E5968', display: 'flex' } }, subs.join(' · ')) : null,
-    tags.length ? h('div', { style: { display: 'flex', gap: 12, marginTop: 'auto' } }, ...tags.map((tag) => h('div', { key: tag, style: { display: 'flex', padding: '12px 26px', borderRadius: 999, background: '#EEF3FF', color: '#3366FF', fontSize: 38, fontWeight: 700 } }, tag))) : null,
-    h('div', { style: { position: 'absolute', right: 72, bottom: 56, display: 'flex', alignItems: 'center' } },
+    h('div', { style: { marginTop: 24, fontSize: 68, fontWeight: 700, lineHeight: 1.15, letterSpacing: -1.5, display: 'flex' } }, matchHeader('ko').join(' ')),
+    h('div', { style: { marginTop: 30, display: 'flex', flexDirection: 'column', gap: 16 } }, ...lines.map(lineEl)),
+    h('div', { style: { position: 'absolute', right: 72, bottom: 52, display: 'flex', alignItems: 'center' } },
       h('div', { style: { width: 120, height: 120, borderRadius: 60, background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 } }, eye(), eye()),
       h('div', { style: { width: 120, height: 120, borderRadius: 60, marginLeft: -18, background: '#fff', border: '5px dashed #C3C8D2', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 52, fontWeight: 700, color: '#8B95A1' } }, '?')));
 }

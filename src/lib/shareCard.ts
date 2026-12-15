@@ -1,6 +1,6 @@
 import type { SajuChart } from '../saju/types';
 import type { Language } from './i18n';
-import { ELEMENT_COLOR, elementOfStem, headlineFor, shareTags } from './sharePost.mjs';
+import { ELEMENT_COLOR, elementOfStem, matchHeader, matchLines, yongElement } from './sharePost.mjs';
 
 type Format = 'feed' | 'story';
 
@@ -12,24 +12,11 @@ const labels = (lang: Language) => lang === 'en'
   : lang === 'ja'
     ? { badge: '#友だち募集', hint: '相性はリンクで', brand: 'ブラインド友だち探し' }
     : { badge: '#트친소', hint: '나랑 맞는지는 링크에서', brand: '블라인드 친구 만들기' };
-const INK = '#191F28', MUTE = '#8B95A1', BLUE = '#3366FF', PAPER = '#FFFDF8', TINT = '#EEF3FF';
+const INK = '#191F28', MUTE = '#8B95A1', BLUE = '#3366FF', PAPER = '#FFFDF8';
 
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = color; ctx.fill();
 }
-/** 한국어는 공백 기준으로 줄바꿈 (단어 중간에서 끊지 않음) */
-function wrapWords(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
-  const words = text.split(' ');
-  const lines: string[] = [];
-  let cur = '';
-  for (const w of words) {
-    const next = cur ? `${cur} ${w}` : w;
-    if (cur && ctx.measureText(next).width > maxW) { lines.push(cur); cur = w; } else cur = next;
-  }
-  if (cur) lines.push(cur);
-  return lines;
-}
-
 function drawOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
   ctx.beginPath();
   ctx.arc(cx, cy, r + r * 0.12, 0, Math.PI * 2);
@@ -45,8 +32,13 @@ function drawOrb(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
   }
 }
 
-/** "이런 트친 찾아요" list: colored dot + wrapped text. Returns the y under the last line. */
-export async function makeShareCard(chart: SajuChart, _character: string, format: Format = 'feed', _handle = '', _zodiac = '', _mbti = '', language: Language = 'ko', interests: string[] = [], _yong = '', title = ''): Promise<File> {
+const EL_INK: Record<string, string> = { 목: '#1FA463', 화: '#F0522F', 토: '#E0A800', 금: '#6B7684', 수: '#3366FF' };
+
+/**
+ * 공유 이미지 = "저는 이런 사람이랑 잘 맞아요" + 사주·MBTI 두 줄 (12/15 결정).
+ * 사용자가 쓴 제목과 키워드 태그는 이미지가 아니라 X 글에 들어가요.
+ */
+export async function makeShareCard(chart: SajuChart, _character: string, format: Format = 'feed', _handle = '', zodiac = '', mbti = '', language: Language = 'ko', _interests: string[] = [], yong = '', _title = ''): Promise<File> {
   const story = format === 'story';
   const W = story ? 1080 : 1200, H = story ? 1920 : 1500;
   const canvas = document.createElement('canvas');
@@ -55,42 +47,42 @@ export async function makeShareCard(chart: SajuChart, _character: string, format
   if (!ctx) throw new Error('공유 카드를 만들 수 없어요.');
   if (document.fonts?.ready) await document.fonts.ready;
   const t = labels(language);
-  const headline = title.trim() || headlineFor(interests, language);
-  const tags = shareTags(interests).slice(0, 5);
+  const need = yong || yongElement(chart);
+  const items = matchLines(need, mbti, zodiac, language);
   const myColor = ELEMENT_COLOR[elementOfStem(chart.dayMaster) || '수'] || BLUE;
-  // 리서치 기준(1200px 폭): 핵심 100px+, 보조 48px+, 작은 글씨 32px+, 전체 5줄 안팎
   const S = story
-    ? { X: 90, top: 330, badge: 48, head: 140, sub: 58, tag: 54, foot: 42, brand: 36, bottom: H - 340 }
-    : { X: 96, top: 170, badge: 48, head: 156, sub: 62, tag: 58, foot: 42, brand: 36, bottom: H - 110 };
+    ? { X: 90, top: 330, badge: 48, head: 104, line: 80, foot: 42, brand: 36, bottom: H - 340 }
+    : { X: 96, top: 170, badge: 48, head: 112, line: 88, foot: 42, brand: 36, bottom: H - 110 };
   const maxW = W - S.X * 2;
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  // #트친소 배지 (작게)
   ctx.font = `800 ${S.badge}px ${SANS}`;
   const bw = ctx.measureText(t.badge).width + S.badge * 1.2, bh = S.badge * 1.9;
   rr(ctx, S.X, S.top, bw, bh, bh / 2, BLUE);
   ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(t.badge, S.X + S.badge * 0.6, S.top + bh / 2 + 2); ctx.textBaseline = 'alphabetic';
-  // 찾는 친구 한 문장 (가장 크게)
-  // 사용자가 쓴 제목: 3줄 안에 들어가도록 크기를 줄여요 (최소 96px)
-  let head = S.head, lines: string[] = [];
-  for (; head >= 96; head -= 8) { ctx.font = `800 ${head}px ${SANS}`; lines = wrapWords(ctx, headline, maxW); if (lines.length <= 3 && lines.every((l) => ctx.measureText(l).width <= maxW)) break; }
-  ctx.fillStyle = INK;
-  let y = S.top + bh + head * 1.45;
-  for (const line of lines.slice(0, 3)) { ctx.fillText(line, S.X - 4, y); y += head * 1.2; }
-  y += S.sub * 0.3;
-  // 관심사·찾는 사이 태그: 아래 안내와 겹치지 않게 피드 1줄, 스토리 2줄까지만
-  if (tags.length) {
-    y += S.tag * 0.4;
-    ctx.font = `700 ${S.tag}px ${SANS}`;
-    const th = S.tag * 2, maxRows = story ? 2 : 1;
-    let x = S.X, row = 1;
-    for (const tag of tags) {
-      const tw = ctx.measureText(tag).width + S.tag * 1.2;
-      if (x + tw > W - S.X) { if (row >= maxRows) break; row += 1; x = S.X; y += th + 16; }
-      rr(ctx, x, y, tw, th, th / 2, TINT);
-      ctx.fillStyle = BLUE; ctx.textBaseline = 'middle'; ctx.fillText(tag, x + S.tag * 0.6, y + th / 2 + 2); ctx.textBaseline = 'alphabetic';
-      x += tw + 16;
-    }
+  // 머리말 두 줄
+  ctx.font = `800 ${S.head}px ${SANS}`; ctx.fillStyle = INK;
+  let y = S.top + bh + S.head * 1.5;
+  for (const l of matchHeader(language)) { ctx.fillText(l, S.X - 4, y); y += S.head * 1.22; }
+  y += S.line * 0.55;
+  // + 잘 맞는 사람 (줄마다 흰 카드, 사주 기운 글자는 그 색으로)
+  const plusW = S.line * 0.95;
+  for (const it of items) {
+    let size = S.line; ctx.font = `800 ${size}px ${SANS}`;
+    while (size > 56 && ctx.measureText(it.text).width > maxW - plusW - S.line * 0.7) { size -= 4; ctx.font = `800 ${size}px ${SANS}`; }
+    const ch = size * 1.9;
+    rr(ctx, S.X, y, maxW, ch, 28, '#FFFFFF');
+    ctx.strokeStyle = '#E5E8EB'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(S.X, y, maxW, ch, 28); ctx.stroke();
+    const base = y + ch / 2 + size * 0.36;
+    ctx.fillStyle = BLUE; ctx.fillText('+', S.X + S.line * 0.4, base);
+    let x = S.X + S.line * 0.4 + plusW;
+    if (it.kind === 'saju' && it.element && it.text.includes(it.element)) {
+      const i = it.text.indexOf(it.element);
+      for (const [part, color] of [[it.text.slice(0, i), INK], [it.element, EL_INK[it.element] || INK], [it.text.slice(i + 1), INK]] as [string, string][]) {
+        ctx.fillStyle = color; ctx.fillText(part, x, base); x += ctx.measureText(part).width;
+      }
+    } else { ctx.fillStyle = INK; ctx.fillText(it.text, x, base); }
+    y += ch + 24;
   }
   // 아래: 링크 안내 한 줄 + 서비스명 (작게), 오른쪽에 나와 물음표 캐릭터
   const r = story ? 70 : 76;

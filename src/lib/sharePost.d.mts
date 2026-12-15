@@ -36,3 +36,8 @@ export function shareTitle(dayMaster: string, interests?: unknown, title?: strin
 export function shareBlurb(input?: { dayMaster?: string; zodiac?: string; mbti?: string; interests?: unknown; yong?: string }): string;
 export function readPublicProfile(raw: string | null | undefined): { dayMaster: string; yong: string; mbti: string; zodiac: string; interests: string[]; relations: string[]; title: string };
 export function publicProfileJson(raw: string | null | undefined): string;
+export const MBTI_PAIRS: Record<string, string[]>;
+export const MBTI_NICK: Record<string, string>;
+export function mbtiBestPair(a: unknown, b: unknown): boolean;
+export function matchLines(yong: string, mbti: unknown, zodiac: string, language?: string): { kind: 'saju' | 'mbti' | 'zodiac'; element?: string; text: string }[];
+export function matchHeader(language?: string): string[];

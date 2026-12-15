@@ -153,3 +153,20 @@ describe('트친소 share post', () => {
     expect(sanitizeInterests(['  #페스티벌  ', '페스티벌', '', '   '])).toEqual(['페스티벌']);
   });
 });
+
+describe('matchLines (공유 이미지: 저는 이런 사람이랑 잘 맞아요)', () => {
+  it('사주 필요한 기운 + MBTI 궁합표 짝', async () => {
+    const { matchLines } = await import('../src/lib/sharePost.mjs');
+    expect(matchLines('목', 'ESTJ', '양자리').map((l) => l.text)).toEqual(['사주에 목이 많은 사람', 'ISTP 내향형 집콕러']);
+  });
+  it('MBTI가 없으면 같은 원소 별자리', async () => {
+    const { matchLines } = await import('../src/lib/sharePost.mjs');
+    expect(matchLines('화', '', '사자자리').map((l) => l.text)).toEqual(['사주에 화가 많은 사람', '양자리·사수자리']);
+  });
+  it('궁합표 짝은 양쪽 어느 쪽 표에 있어도 짝', async () => {
+    const { mbtiBestPair } = await import('../src/lib/sharePost.mjs');
+    expect(mbtiBestPair('ESTJ', 'ISTP')).toBe(true);
+    expect(mbtiBestPair('ISTP', 'ESTJ')).toBe(true);
+    expect(mbtiBestPair('ISTP', 'ISTJ')).toBe(false);
+  });
+});

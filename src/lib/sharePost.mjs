@@ -326,3 +326,46 @@ export function publicProfileJson(raw) {
     shareId: cleanLine(data.shareId, 40),
   });
 }
+
+/** MBTI 궁합표(국내에서 널리 쓰이는 표)의 잘 맞는 짝. 첫 번째를 공유 이미지에 보여요. 합 점수도 이 짝을 최고점으로 봐요. */
+export const MBTI_PAIRS = {
+  INFP: ['ENFJ', 'ENTJ'], ENFP: ['INFJ', 'INTJ'], INFJ: ['ENFP', 'ENTP'], ENFJ: ['INFP', 'ISFP'],
+  INTJ: ['ENFP', 'ENTP'], ENTJ: ['INFP', 'INTP'], INTP: ['ENTJ', 'ESTJ'], ENTP: ['INFJ', 'INTJ'],
+  ISFP: ['ENFJ', 'ESFJ', 'ESTJ'], ESFP: ['ISFJ', 'ISTJ'], ISTP: ['ESFJ', 'ESTJ'], ESTP: ['ISFJ', 'ISTJ'],
+  ISFJ: ['ESFP', 'ESTP'], ESFJ: ['ISFP', 'ISTP'], ISTJ: ['ESFP', 'ESTP'], ESTJ: ['ISTP', 'INTP', 'ISFP'],
+};
+/** 유형을 사람 말로 (성별 없이) */
+export const MBTI_NICK = {
+  ISTJ: '약속 칼같은 계획러', ISFJ: '조용히 챙겨주는 다정러', INFJ: '속 깊은 상담러', INTJ: '혼자 큰그림 그리는 전략러',
+  ISTP: '내향형 집콕러', ISFP: '감성 충만 느긋러', INFP: '상상력 부자 몽상가', INTP: '궁금한 건 못 참는 탐구러',
+  ESTP: '일단 해보는 행동파', ESFP: '어디서든 분위기 메이커', ENFP: '아이디어 폭죽', ENTP: '말 잘하는 토론러',
+  ESTJ: '일 잘하는 리더', ESFJ: '다정한 인싸', ENFJ: '다 챙기는 응원단장', ENTJ: '추진력 대장',
+};
+export function mbtiBestPair(a, b) {
+  const x = normalizeMbti(a), y = normalizeMbti(b);
+  return !!x && !!y && ((MBTI_PAIRS[x] || []).includes(y) || (MBTI_PAIRS[y] || []).includes(x));
+}
+const ZODIAC_GROUPS = [['양자리', '사자자리', '사수자리'], ['황소자리', '처녀자리', '염소자리'], ['쌍둥이자리', '천칭자리', '물병자리'], ['게자리', '전갈자리', '물고기자리']];
+const EL_EN = { 목: 'Wood', 화: 'Fire', 토: 'Earth', 금: 'Metal', 수: 'Water' };
+const EL_JA = { 목: '木', 화: '火', 토: '土', 금: '金', 수: '水' };
+/**
+ * 공유 이미지의 "저는 이런 사람이랑 잘 맞아요" 두 줄 (12/15 사용자 결정: 이미지는 정보, 제목·태그는 글).
+ * 1) 사주: 내게 필요한 기운(용신)이 많은 사람 = 합 점수의 '오행 보완'과 같은 기준
+ * 2) MBTI 궁합표의 짝 + 별명. MBTI가 없으면 같은 원소의 별자리.
+ */
+export function matchLines(yong, mbti, zodiac, language = 'ko') {
+  const lang = languageOf(language);
+  const lines = [];
+  if (EL_EN[yong]) lines.push({ kind: 'saju', element: yong, text: lang === 'en' ? `Lots of ${EL_EN[yong]} in their chart` : lang === 'ja' ? `四柱に${EL_JA[yong]}が多い人` : `사주에 ${yong}${josa(yong, '이', '가')} 많은 사람` });
+  const best = (MBTI_PAIRS[normalizeMbti(mbti)] || [])[0];
+  if (best) lines.push({ kind: 'mbti', text: lang === 'ko' ? `${best} ${MBTI_NICK[best]}` : best });
+  else {
+    const group = ZODIAC_GROUPS.find((g) => g.includes(zodiac));
+    if (group) lines.push({ kind: 'zodiac', text: group.filter((z) => z !== zodiac).join('·') });
+  }
+  return lines;
+}
+export function matchHeader(language = 'ko') {
+  const lang = languageOf(language);
+  return lang === 'en' ? ['I click with', 'people like this'] : lang === 'ja' ? ['こんな人と', '相性いいです'] : ['저는 이런 사람이랑', '잘 맞아요'];
+}

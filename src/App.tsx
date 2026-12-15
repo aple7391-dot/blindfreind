@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { initAnalytics, scoreBand, setResultProps, stopAnalytics, track } from './lib/analytics';
 import { Lunar, Solar } from 'lunar-javascript';
 import { makeShareCard } from './lib/shareCard';
-import { CHARACTER_NAMES as characterNames, CLASH as stemClash, HANJA as stemHanja, HARMONY as combine, STEM_NAMES as stemNames, buildSharePost, yongElement } from './lib/sharePost.mjs';
+import { CHARACTER_NAMES as characterNames, CLASH as stemClash, HANJA as stemHanja, HARMONY as combine, STEM_NAMES as stemNames, buildSharePost, matchLines, mbtiBestPair, yongElement } from './lib/sharePost.mjs';
 import { backendConfigured, supabase } from './lib/supabase';
 import { calculateSaju } from './saju';
 import type { BirthInput, Element, SajuChart } from './saju/types';
@@ -83,8 +83,9 @@ export function compatScore(pa:SajuChart,pb:SajuChart,ma:string,mb:string){
   const needA=useElement(pa),needB=useElement(pb),hasA=pb.elements[needA]||0,hasB=pa.elements[needB]||0;
   const element=64+(hasA?13:0)+(hasA>=2?4:0)+(hasB?13:0)+(hasB>=2?4:0);
   const common=ma&&mb?[...ma].filter((letter)=>mb.includes(letter)).length:null;
-  const mbti=common===null?70:68+common*7;
-  return {total:Math.round(saju*.45+element*.30+mbti*.25),saju,element,mbti,stem,branch,needA,needB,hasA,hasB,common};
+  const best=common!==null&&mbtiBestPair(ma,mb);
+  const mbti=common===null?70:best?96:68+common*7;
+  return {total:Math.round(saju*.45+element*.30+mbti*.25),saju,element,mbti,stem,branch,needA,needB,hasA,hasB,common,best};
 }
 function getMatchSummary(profile:SharedProfile,visitor:SajuChart,profileMbti:string,visitorMbti:string,language:Language){
   const c=compatScore(profile.chart,visitor,profileMbti,visitorMbti);
@@ -93,15 +94,15 @@ function getMatchSummary(profile:SharedProfile,visitor:SajuChart,profileMbti:str
   const both=c.hasA&&c.hasB,one=c.hasA||c.hasB;
   const ko=[`${stemText}${branchText}`,
     both?`서로에게 부족한 기운(${c.needA}·${c.needB})을 채워 줄 수 있어요`:c.hasA?`공유한 친구에게 필요한 ${c.needA} 기운이 나한테 있어요`:c.hasB?`나한테 필요한 ${c.needB} 기운이 공유한 친구에게 있어요`:'서로 다른 기운이라 채워 주는 사이는 아니에요',
-    c.common===null?'MBTI를 넣지 않아 기본 점수로 봤어요':c.common>=3?'MBTI 선호가 여러 부분에서 비슷해요':'MBTI 성향이 달라서 서로 보완될 수 있어요'];
+    c.common===null?'MBTI를 넣지 않아 기본 점수로 봤어요':c.best?'MBTI 궁합표에서 서로 잘 맞는 짝이에요':c.common>=3?'MBTI 선호가 여러 부분에서 비슷해요':'MBTI 성향이 달라서 서로 보완될 수 있어요'];
   const reasons=language==='en'?[
     c.stem==='합'?'Your day stems form a traditional harmony pair.':c.stem==='충'?'Your day stems clash, so there is something to tune.':'Your day stems sit in a balanced relation.',
     one?'One of you has the element the other needs.':'Your elements do not fill each other\'s gaps.',
-    c.common===null?'MBTI was skipped, so this is a neutral baseline.':c.common>=3?'You share several MBTI preferences.':'Your MBTI preferences can complement each other.',
+    c.common===null?'MBTI was skipped, so this is a neutral baseline.':c.best?'A classic MBTI match.':c.common>=3?'You share several MBTI preferences.':'Your MBTI preferences can complement each other.',
   ]:language==='ja'?[
     c.stem==='합'?'二人の日干は伝統的な干合の関係です。':c.stem==='충'?'日干がぶつかる組み合わせです。':'日干の気がほどよい関係です。',
     one?'どちらかが相手に必要な五行を持っています。':'五行の補い合いは少なめです。',
-    c.common===null?'MBTIは未入力のため基準点です。':c.common>=3?'MBTIの好みがいくつか共通しています。':'異なるMBTIが補い合いそうです。',
+    c.common===null?'MBTIは未入力のため基準点です。':c.best?'MBTIの相性表でよく合うペアです。':c.common>=3?'MBTIの好みがいくつか共通しています。':'異なるMBTIが補い合いそうです。',
   ]:ko;
   return {total:c.total,items:[{label:language==='en'?'Saju':language==='ja'?'四柱':'사주',score:c.saju,reason:reasons[0]},{label:language==='en'?'Elements':language==='ja'?'五行':'오행',score:c.element,reason:reasons[1]},{label:'MBTI',score:c.mbti,reason:reasons[2]}]};
 }
@@ -418,7 +419,7 @@ function App(){
     const relOptions=[...new Set([...RELATIONS,...relations])];
     const addRel=()=>{const v=relInput.trim().replace(/^#/,'').slice(0,10);if(v){if(!relations.includes(v)&&relations.length<3)setRelations(o=>[...o,v]);setRelInput('');}};
     view=<Screen top={<header className="topbar"><button className="icon-btn" aria-label="뒤로" onClick={()=>go('card')}>‹</button></header>} bottom={<>{err}{notice&&<p className="notice">{notice}</p>}<button className="btn primary" disabled={busy||!!formIssue} onClick={()=>void generate()}>{busy?'만드는 중…':formIssue||'신청서 생성하기'}</button></>}>
-      <Title t="트친소 신청서" sub={<>{platform==='x'?'X 피드':'인스타 스토리'}에 올릴 이미지가 내가 쓴 대로 만들어져요 <button className="link-blue sm plain-btn inline" onClick={()=>setShareSheet(true)}>바꾸기</button></>}/>
+      <Title t="트친소 신청서" sub={<>{platform==='x'?'이미지엔 나랑 잘 맞는 사람이, X 글엔 제목과 키워드가 들어가요':'스토리 이미지엔 나랑 잘 맞는 사람이 들어가요'} <button className="link-blue sm plain-btn inline" onClick={()=>setShareSheet(true)}>바꾸기</button></>}/>
       <section className="form-card">
         <div className="acc-group"><span className="num-label"><em>1</em>연락받을 {pf} 아이디</span>
           <div className="input-wrap"><input className="input white" aria-label="SNS 아이디" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="username" enterKeyHint="next" placeholder="@아이디" value={handle} onChange={e=>setHandle(e.target.value)}/><button className="in-btn" onClick={()=>void paste()}>붙여넣기</button></div>
@@ -429,7 +430,7 @@ function App(){
           <div className="input-wrap"><input className="input white" aria-label="찾는 사이 직접 입력" maxLength={10} enterKeyHint="done" placeholder="직접 입력 (최대 3개)" value={relInput} onChange={e=>setRelInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addRel();}}}/><button className="in-btn" onClick={addRel}>추가</button></div></div>
         <hr className="acc-div"/>
         <div className="acc-group"><span className="num-label"><em>3</em>제목을 20자 이내로 직접 쓰세요</span>
-          <div className="input-wrap"><input className="input white" aria-label="신청서 제목" maxLength={20} enterKeyHint="done" placeholder="공유 이미지에 크게 들어가요" value={title} onChange={e=>setTitle(e.target.value.slice(0,20))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/><span className="count">{title.length}/20</span></div></div>
+          <div className="input-wrap"><input className="input white" aria-label="신청서 제목" maxLength={20} enterKeyHint="done" placeholder={platform==='x'?'X 글 첫 줄에 들어가요':'링크 미리보기 제목이 돼요'} value={title} onChange={e=>setTitle(e.target.value.slice(0,20))} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/><span className="count">{title.length}/20</span></div></div>
       </section>
       <section className="mail-opt">
         <label className="check"><input type="checkbox" checked={wantEmail} onChange={e=>{setWantEmail(e.target.checked);track('메일 알림 선택',{'선택':e.target.checked});}}/><span className="box" aria-hidden="true"/>키워드가 3개 이상 겹치는 사람을<br/>메일로도 알려드릴까요?</label>
@@ -448,14 +449,13 @@ function App(){
   if(stage==='underage')view=<Screen bottom={<button className="btn secondary" onClick={startOver}>처음으로</button>}><div className="center-col left"><Orb color={colors.금} size={72}/><Title t={<>만 19세가 되면<br/>다시 만나요</>} sub="입력한 정보는 저장하지 않고 바로 지웠어요"/></div></Screen>;
   if(stage==='visit'){
     if(!shared)view=<Screen bottom={<button className="btn primary" onClick={startOver}>나도 친구 찾기 시작</button>}><div className="center-col left"><Orb ask color="" size={64}/><Title t={<>링크 정보를<br/>불러오지 못했어요</>} sub="공유한 친구에게 링크를 다시 받아 주세요"/></div></Screen>;
-    else{const s=shared.chart,el=stemElement(s.dayMaster),y=useElement(s),partner=combine[s.dayMaster];
+    else{const s=shared.chart,el=stemElement(s.dayMaster),y=useElement(s);
       view=<Screen bottom={<><p className="hint center">생일만 넣으면 10초 · {nosave}</p><button className="btn primary" onClick={()=>{track('내 합 확인 시작');go('visit-birth');}}>나랑 합 확인하기</button><button className="btn text" onClick={startOver}>나도 내 카드 만들기</button></>}>
         <section className="hero-card"><Orb color={colors[el]} size={72} bounce={0}/><h2 className="char-name sm">{characterNames[s.dayMaster]}</h2><p className="sub">{shared.title||'합 맞는 친구를 찾고 있어요'}</p>
           <div className="infos"><Info label="사주" value={stemNames[s.dayMaster]} sub={shared.gender==='여성'?'여자':shared.gender==='남성'?'남자':`${elementWord[el]} 기운`}/><Info label="별자리" value={shared.zodiac||'—'} sub="별자리"/><Info label="MBTI" value={shared.mbti||'—'} sub={mbtiNames[shared.mbti]||'선택 안 함'}/></div>
           <OhaengBar counts={s.elements}/></section>
-        <section className="sect"><span className="sect-label">이런 친구를 찾아요</span>
-          <p className="dotline"><i style={{background:colors[y]}}/>{stems.filter(x=>stemElement(x)===y).map(x=>stemNames[x]).join('·')} 기운의 친구</p>
-          {partner&&<p className="dotline"><i style={{background:colors[stemElement(partner)]}}/>{genderWord(shared.gender)?`${genderWord(shared.gender)} `:''}{stemNames[partner]}와 잘 맞아요</p>}
+        <section className="sect"><span className="sect-label">이런 사람이랑 잘 맞아요</span>
+          {matchLines(y,shared.mbti,shared.zodiac).map(l=><p key={l.kind} className="dotline"><i style={{background:l.element?colors[l.element as Element]:'#3366FF'}}/>{l.text}</p>)}
           {!!shared.interests?.length&&<p className="dotline"><i style={{background:'#3366FF'}}/>{shared.interests.slice(0,3).map(x=>`#${x}`).join(' ')} 좋아하는 사람</p>}
         </section>
       </Screen>;}
