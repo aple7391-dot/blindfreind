@@ -5,6 +5,7 @@ import {
   HARMONY,
   POST_LIMIT,
   buildSharePost,
+  dajaElement,
   friendList,
   yongElement,
   mbtiFits,
@@ -13,6 +14,9 @@ import {
   sanitizeInterests,
   shareBlurb,
   shareTitle,
+  withXSelfHashtags,
+  xIntentPostUrl,
+  xSelfHashtags,
   xWeightedLength,
 } from '../src/lib/sharePost.mjs';
 
@@ -60,10 +64,12 @@ describe('트친소 share post', () => {
     expect(echoed).not.toContain('1999');
     expect(echoed).not.toContain('secret@example.com');
     expect(echoed).not.toContain('hour');
-    const post = buildSharePost({ dayMaster: pub.dayMaster, zodiac: pub.zodiac, mbti: pub.mbti, interests: pub.interests, yong: pub.yong });
-    expect(post.text.startsWith('#트친소 #애니_트친소')).toBe(true);
-    expect(post.text).toContain('친구를 찾습니다.');
-    expect(post.text).toContain('#애니 #아이돌 #다꾸 #파란딱지 #나만의태그');
+    const post = buildSharePost({ dayMaster: pub.dayMaster, zodiac: pub.zodiac, mbti: pub.mbti, interests: pub.interests, yong: pub.yong, elements: { 목: 1, 화: 2, 토: 1, 금: 1, 수: 1 } });
+    expect(post.text.startsWith('친구를 찾습니다.')).toBe(true);
+    expect(post.text).toContain('애니 · 아이돌 · 다꾸 · 파란딱지 · 나만의태그');
+    expect(post.text.endsWith('#오행트친소 #enfj')).toBe(true);
+    expect(post.text).not.toContain('#트친소');
+    expect(post.text).not.toContain('#애니');
     expect(post.text).not.toMatch(/남자|여자|정화|임수|일간/);
     expect(post.text).not.toMatch(/https?:\/\//);
     expect(post.text).not.toContain('1999');
@@ -81,7 +87,8 @@ describe('트친소 share post', () => {
       yong: '화',
     });
     expect(post.text).toContain('친구를 찾습니다.');
-    expect(post.text).toContain('#개발자 #독서 #게임 #러닝');
+    expect(post.text).toContain('개발자 · 독서 · 게임 · 러닝');
+    expect(post.text.endsWith('#오행트친소 #infp')).toBe(true);
     expect(post.text).not.toMatch(/갑목|기토|큰 나무/);
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
     expect(shareTitle('갑', ['게임'])).toBe('친구를 찾습니다. · 트친소');
@@ -92,6 +99,7 @@ describe('트친소 share post', () => {
   it('omits tags and MBTI when the person skipped them', () => {
     const post = buildSharePost({ dayMaster: '계', zodiac: '물고기자리', mbti: '', interests: [] });
     expect(post.text.match(/#/g)).toHaveLength(1);
+    expect(post.text.endsWith('#오행트친소')).toBe(true);
     expect(post.text).toContain('친구를 찾습니다.');
     expect(post.text).not.toMatch(/[EI][SN][TF][JP]/);
     expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
@@ -144,13 +152,58 @@ describe('트친소 share post', () => {
 
   it('puts the title the user wrote (max 20 chars) as the big line', () => {
     const post = buildSharePost({ dayMaster: '계', interests: ['덕질 메이트', '애니'], title: '애니 보고 다꾸하는 트친 구해요 진짜로요 길게' });
-    expect(post.text.split('\n')[1]).toBe('애니 보고 다꾸하는 트친 구해요 진짜로'.slice(0, 20));
-    expect(post.text).toContain('#덕질메이트 #애니');
+    expect(post.text.split('\n')[0]).toBe('애니 보고 다꾸하는 트친 구해요 진짜로'.slice(0, 20));
+    expect(post.text).toContain('덕질메이트 · 애니');
+    expect(post.text.endsWith('#오행트친소')).toBe(true);
   });
 
   it('caps interests at the five the picker allows', () => {
     expect(sanitizeInterests(['애니', '아이돌', '다꾸', '게임', '독서', '여섯째'])).toEqual(['애니', '아이돌', '다꾸', '게임', '독서']);
     expect(sanitizeInterests(['  #페스티벌  ', '페스티벌', '', '   '])).toEqual(['페스티벌']);
+  });
+});
+
+describe('X 전용 본인 해시태그', () => {
+  it('uses the chart count rule: unique max of 3 or more is 다자', () => {
+    expect(dajaElement({ 목: 3, 화: 2, 토: 1, 금: 1, 수: 1 })).toBe('목');
+    expect(dajaElement({ 목: 1, 화: 4, 토: 1, 금: 1, 수: 1 })).toBe('화');
+    expect(dajaElement({ 목: 3, 화: 3, 토: 1, 금: 1, 수: 0 })).toBe('');
+    expect(dajaElement({ 목: 2, 화: 2, 토: 2, 금: 1, 수: 1 })).toBe('');
+    expect(dajaElement(null)).toBe('');
+    expect(dajaElement({})).toBe('');
+    expect(dajaElement({ 목: 'nope' })).toBe('');
+  });
+
+  it('builds self tags, not the partner or 용신 tags', () => {
+    expect(xSelfHashtags({ elements: { 목: 4, 화: 1, 토: 1, 금: 1, 수: 1 }, mbti: 'ENFJ' })).toEqual(['#오행트친소', '#목다자', '#enfj']);
+    expect(xSelfHashtags({ elements: { 목: 4, 화: 1, 토: 1, 금: 1, 수: 1 }, mbti: '' })).toEqual(['#오행트친소', '#목다자']);
+    expect(xSelfHashtags({ mbti: 'infp' })).toEqual(['#오행트친소', '#infp']);
+    expect(xSelfHashtags({})).toEqual(['#오행트친소']);
+    const post = buildSharePost({
+      dayMaster: '정',
+      mbti: 'ENFJ',
+      yong: '토',
+      interests: ['애니'],
+      elements: { 목: 3, 화: 2, 토: 1, 금: 1, 수: 1 },
+    });
+    expect(post.hashtags).toEqual(['#오행트친소', '#목다자', '#enfj']);
+    expect(post.text.endsWith('#오행트친소 #목다자 #enfj')).toBe(true);
+    expect(post.text).not.toContain('#토다자');
+    expect(post.text).not.toContain('#infj');
+    expect(post.text).not.toContain('#esfj');
+    expect(post.weighted).toBeLessThanOrEqual(POST_LIMIT);
+  });
+
+  it('encodes Korean hashtags in the X intent text parameter', () => {
+    const text = withXSelfHashtags('친구를 찾습니다.', { elements: { 목: 3, 화: 1, 토: 1, 금: 1, 수: 0 }, mbti: 'ENFJ' });
+    const intent = xIntentPostUrl(text, 'https://blindfreind.vercel.app/c/abc');
+    const parsed = new URL(intent);
+    expect(parsed.origin + parsed.pathname).toBe('https://x.com/intent/post');
+    expect(parsed.searchParams.get('hashtags')).toBeNull();
+    expect(parsed.searchParams.get('text')).toBe('친구를 찾습니다.\n\n#오행트친소 #목다자 #enfj');
+    expect(intent).toContain(encodeURIComponent('#오행트친소'));
+    expect(intent).toContain(encodeURIComponent('#목다자'));
+    expect(intent).not.toContain('#오행트친소');
   });
 });
 

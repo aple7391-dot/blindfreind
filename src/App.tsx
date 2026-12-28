@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { initAnalytics, scoreBand, setResultProps, stopAnalytics, track } from './lib/analytics';
 import { Lunar, Solar } from 'lunar-javascript';
 import { makeShareCard } from './lib/shareCard';
-import { CHARACTER_NAMES as characterNames, CLASH as stemClash, HANJA as stemHanja, HARMONY as combine, STEM_NAMES as stemNames, buildSharePost, matchLines, mbtiBestPair, yongElement } from './lib/sharePost.mjs';
+import { CHARACTER_NAMES as characterNames, CLASH as stemClash, HANJA as stemHanja, HARMONY as combine, STEM_NAMES as stemNames, buildSharePost, matchLines, mbtiBestPair, withXSelfHashtags, xIntentPostUrl, yongElement } from './lib/sharePost.mjs';
 import { backendConfigured, supabase } from './lib/supabase';
 import { calculateSaju } from './saju';
 import type { BirthInput, Element, SajuChart } from './saju/types';
@@ -315,7 +315,7 @@ function App(){
     try{
       const t=title.trim().slice(0,20);const tags=[...interests,...relations.filter(x=>!interests.includes(x)&&x!=='친구')].slice(0,5);
       const url=shareUrl({chart,gender,mbti,zodiac,interests,relations,title:t},profileId);
-      const yong=yongElement(chart);const post=buildSharePost({dayMaster:chart.dayMaster,zodiac,mbti,interests:tags,yong,language,title:t});
+      const yong=yongElement(chart);const post=buildSharePost({dayMaster:chart.dayMaster,zodiac,mbti,interests:tags,yong,language,title:t,elements:chart.elements});
       const file=await makeShareCard(chart,characterNames[chart.dayMaster]||'',kind==='instagram'?'story':'feed','',zodiac,mbti,language,tags,yong,t);
       const next={kind,file,src:URL.createObjectURL(file),text:post.text,url};
       setPreview(old=>{if(old)URL.revokeObjectURL(old.src);return next;});track('신청서 미리보기',{'채널':kind==='x'?'X':'인스타 스토리'});
@@ -328,7 +328,7 @@ function App(){
       const payload=kind==='instagram'?{files:[file]}:{files:[file],text,url};
       if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share(payload);
       else if(kind==='instagram'){const a=document.createElement('a');a.href=p.src;a.download=file.name;a.click();window.open('https://www.instagram.com/','_blank','noopener');}
-      else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
+      else window.open(xIntentPostUrl(text,url),'_blank','noopener');
       setPreview(null);go('after-share');track('신청서 공유 완료',{'채널':kind==='x'?'X':'인스타 스토리'});
     }catch(e){if(!(e instanceof Error&&e.name==='AbortError'))setError('공유를 완료하지 못했어요. 다시 시도해 주세요.');}
   }
@@ -362,12 +362,12 @@ function App(){
   function shareVisitResult(){
     if(!shared)return;const url=shareUrl(shared,pathShareId);const text=`우리 합 ${matchSummary?.total??''}점 나왔어요!`;
     if(navigator.share)void navigator.share({title:'블라인드 친구 만들기',text,url}).catch(()=>{});
-    else window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,'_blank','noopener');
+    else window.open(xIntentPostUrl(withXSelfHashtags(text,{elements:visitChart?.elements,mbti:visitMbti}),url),'_blank','noopener');
   }
   const startOver=()=>{location.href='/';};
   const overlapTags=(shared?.interests||[]).filter(t=>visitTags.includes(t));
   function copyQuoteAndBack(){
-    const text=`겹장르 발생! ${overlapTags.map(t=>`#${t}`).join(' ')}\n합 ${matchSummary?.total??''}점 ${scoreTier(matchSummary?.total??0)}`;
+    const text=withXSelfHashtags(`겹장르 발생! ${overlapTags.join(' · ')}\n합 ${matchSummary?.total??''}점 ${scoreTier(matchSummary?.total??0)}`,{elements:visitChart?.elements,mbti:visitMbti});
     track('인용 문구 복사',{'겹친 장르 수':overlapTags.length});
     const back=()=>{if(history.length>1&&/t\.co|x\.com|twitter\.com/.test(document.referrer))history.back();else window.open('https://x.com/home','_blank','noopener');};
     void (navigator.clipboard?.writeText(text)??Promise.resolve()).then(()=>{setQuoteCopied(true);window.setTimeout(back,700);}).catch(back);
