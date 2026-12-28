@@ -23,6 +23,9 @@ const ZODIAC_EN = { 염소자리: 'Capricorn', 물병자리: 'Aquarius', 물고�
 const ZODIAC_JA = { 염소자리: '山羊座', 물병자리: '水瓶座', 물고기자리: '魚座', 양자리: '牡羊座', 황소자리: '牡牛座', 쌍둥이자리: '双子座', 게자리: '蟹座', 사자자리: '獅子座', 처녀자리: '乙女座', 천칭자리: '天秤座', 전갈자리: '蠍座', 사수자리: '射手座' };
 
 const AXES = ['EI', 'SN', 'TF', 'JP'];
+const ELEMENT_ORDER = ['목', '화', '토', '금', '수'];
+/** 카드 오행 타일(/3)과 용신 강약(`elements[day] >= 3`)과 같은 '많은 편' 기준. 겉글자(천간·지지)만 세요. */
+const DAJA_MIN = 3;
 const BRANCH_ELEMENTS = { 인: '목', 묘: '목', 사: '화', 오: '화', 진: '토', 술: '토', 축: '토', 미: '토', 신: '금', 유: '금', 해: '수', 자: '수' };
 const GENERATING = { 목: '수', 화: '목', 토: '화', 금: '토', 수: '금' };
 const GENERATED_BY = { 목: '화', 화: '토', 토: '금', 금: '수', 수: '목' };
@@ -82,6 +85,52 @@ export const LINK_WEIGHT = 23;
 
 export function elementOfStem(stem) {
   return ELEMENTS[stem] || '';
+}
+
+/**
+ * 본인 원국에서 오행 다자를 고릅니다.
+ * 한 오행이 3개 이상이고, 그 개수가 다른 오행보다 많을 때만 판정해요.
+ * 동률·3개 미만·오행 값 없음은 빈 문자열입니다. 용신(필요한 기운)이나 찾는 상대 오행은 쓰지 않아요.
+ */
+export function dajaElement(elements) {
+  if (!elements || typeof elements !== 'object' || Array.isArray(elements)) return '';
+  const counts = ELEMENT_ORDER.map((element) => {
+    const n = Number(elements[element]);
+    return [element, Number.isFinite(n) && n > 0 ? n : 0];
+  });
+  const max = Math.max(0, ...counts.map(([, n]) => n));
+  if (max < DAJA_MIN) return '';
+  const tops = counts.filter(([, n]) => n === max);
+  return tops.length === 1 ? tops[0][0] : '';
+}
+
+/**
+ * X 트친소 하단 해시태그. 작성자 본인 기준만 넣어요.
+ * 예) #오행트친소 #목다자 #enfj
+ * 다자가 없으면 오행 태그를 빼고, MBTI가 없으면 MBTI 태그를 빼요.
+ */
+export function xSelfHashtags(input = {}) {
+  const tags = ['#오행트친소'];
+  const daja = dajaElement(input.elements);
+  if (daja) tags.push(`#${daja}다자`);
+  const mbti = normalizeMbti(input.mbti);
+  if (mbti) tags.push(`#${mbti.toLowerCase()}`);
+  return tags;
+}
+
+/** 이미 같은 해시태그 줄이 있으면 그대로 두고, 없으면 글 맨 아래에 본인 태그를 붙여요. */
+export function withXSelfHashtags(text, input = {}) {
+  const tags = xSelfHashtags(input).join(' ');
+  const body = String(text || '').trim();
+  if (!tags) return body;
+  if (!body) return tags;
+  if (body === tags || body.endsWith(`\n${tags}`) || body.endsWith(` ${tags}`)) return body;
+  return `${body}\n\n${tags}`;
+}
+
+/** 한글 해시태그는 text에 넣고 encodeURIComponent로 보냅니다. hashtags 파라미터는 쓰지 않아요. */
+export function xIntentPostUrl(text, url) {
+  return `https://x.com/intent/post?text=${encodeURIComponent(String(text || ''))}&url=${encodeURIComponent(String(url || ''))}`;
 }
 
 function languageOf(language) {
@@ -239,14 +288,17 @@ export function postWeight(text) {
   return xWeightedLength(text) + 1 + LINK_WEIGHT;
 }
 
-function compose({ language, dayMaster, mbti, tags, withSupport, withHint, title }) {
-  const genre = tags[0] ? `${tags[0]}_트친소` : '';
-  const head = language === 'en' ? '#LookingForFriends' : language === 'ja' ? '#友だち募集' : ['#트친소', genre].filter(Boolean).join(' ');
-  const lines = [head, title || headlineFor(tags, language)];
-  void withSupport; void dayMaster; void mbti;
-  if (tags.length) lines.push(tags.join(' '));
+function interestKeywords(tags) {
+  return tags.map((tag) => tag.replace(/^#/, '')).filter(Boolean);
+}
+
+function compose({ language, tags, withHint, title, hashtags }) {
+  const lines = [title || headlineFor(tags, language)];
+  const keywords = interestKeywords(tags);
+  if (keywords.length) lines.push(keywords.join(' · '));
   if (withHint) lines.push('', language === 'en' ? 'See if we match ↓' : language === 'ja' ? '相性はリンクで ↓' : '나랑 맞는지는 링크에서 ↓');
-  return lines.join('\n');
+  const body = lines.join('\n');
+  return hashtags.length ? `${body}\n\n${hashtags.join(' ')}` : body;
 }
 
 function hardTrim(text, budget) {
@@ -255,18 +307,25 @@ function hardTrim(text, budget) {
   return xWeightedLength(`${value}…`) <= budget ? `${value}…` : value;
 }
 
+function hardTrimKeepingHashtags(text, hashtags, budget) {
+  const suffix = hashtags.length ? `\n\n${hashtags.join(' ')}` : '';
+  const body = suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+  const bodyBudget = Math.max(1, budget - xWeightedLength(suffix));
+  return `${hardTrim(body, bodyBudget)}${suffix}`;
+}
+
 export function buildSharePost(input = {}) {
   const language = languageOf(input.language);
-  const dayMaster = STEMS.includes(input.dayMaster) ? input.dayMaster : stemFromLabel(input.dayMaster || '');
   const title = typeof input.title === 'string' ? input.title.replace(/[<>]/g, '').trim().slice(0, 20) : '';
-  const opts = { language, dayMaster, mbti: normalizeMbti(input.mbti), tags: shareTags(input.interests), withSupport: true, withHint: true, title };
+  const hashtags = xSelfHashtags({ elements: input.elements, mbti: input.mbti });
+  const opts = { language, tags: shareTags(input.interests), withHint: true, title, hashtags };
   const budget = POST_LIMIT - 1 - LINK_WEIGHT;
   let text = compose(opts);
   if (xWeightedLength(text) > budget) { opts.withHint = false; text = compose(opts); }
   while (xWeightedLength(text) > budget && opts.tags.length > 1) { opts.tags = opts.tags.slice(0, -1); text = compose(opts); }
-  if (xWeightedLength(text) > budget) { opts.withSupport = false; text = compose(opts); }
-  if (xWeightedLength(text) > budget) text = hardTrim(text, budget);
-  return { text, textWeighted: xWeightedLength(text), weighted: postWeight(text) };
+  if (xWeightedLength(text) > budget && opts.tags.length) { opts.tags = []; text = compose(opts); }
+  if (xWeightedLength(text) > budget) text = hardTrimKeepingHashtags(text, hashtags, budget);
+  return { text, textWeighted: xWeightedLength(text), weighted: postWeight(text), hashtags };
 }
 
 export function shareTitle(dayMaster, interests, title = '') {

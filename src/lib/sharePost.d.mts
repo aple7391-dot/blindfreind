@@ -10,6 +10,10 @@ export const POST_LIMIT: number;
 export const LINK_WEIGHT: number;
 
 export function elementOfStem(stem: string): string;
+export function dajaElement(elements: unknown): string;
+export function xSelfHashtags(input?: { elements?: unknown; mbti?: unknown }): string[];
+export function withXSelfHashtags(text: unknown, input?: { elements?: unknown; mbti?: unknown }): string;
+export function xIntentPostUrl(text: unknown, url?: unknown): string;
 export function normalizeMbti(value: unknown): string;
 export function stemFromLabel(label: unknown): string;
 export function sanitizeInterests(value: unknown): string[];
@@ -31,7 +35,8 @@ export function buildSharePost(input?: {
   yong?: string;
   title?: string;
   language?: string;
-}): { text: string; textWeighted: number; weighted: number };
+  elements?: unknown;
+}): { text: string; textWeighted: number; weighted: number; hashtags: string[] };
 export function shareTitle(dayMaster: string, interests?: unknown, title?: string): string;
 export function shareBlurb(input?: { dayMaster?: string; zodiac?: string; mbti?: string; interests?: unknown; yong?: string }): string;
 export function readPublicProfile(raw: string | null | undefined): { dayMaster: string; yong: string; mbti: string; zodiac: string; interests: string[]; relations: string[]; title: string };
